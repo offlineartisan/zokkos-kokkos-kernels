@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
+
+// We do not ETI bhalf. Only test this if ETI ONLY is off and bhalf_t is not an alias to float.
+#if !defined(KOKKOSKERNELS_ETI_ONLY) && !defined(KOKKOSKERNELS_IMPL_CHECK_ETI_CALLS) && \
+    defined(KOKKOS_BHALF_T_IS_FLOAT) && !KOKKOS_BHALF_T_IS_FLOAT
+/********************* BatchLayout::Left *********************/
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_nt_bhalf_bhalf_left) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::NoTranspose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, ::Test::bhalfScalarType, ::Test::bhalfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_nt_bhalf_bhalf_left) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::NoTranspose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, ::Test::bhalfScalarType, ::Test::bhalfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_t_bhalf_bhalf_left) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::Transpose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, ::Test::bhalfScalarType, ::Test::bhalfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_t_bhalf_bhalf_left) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::Transpose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, ::Test::bhalfScalarType, ::Test::bhalfScalarType, param_tag_type>();
+}
+/********************* BatchLayout::Right *********************/
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_nt_bhalf_bhalf_right) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::NoTranspose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, ::Test::bhalfScalarType, ::Test::bhalfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_nt_bhalf_bhalf_right) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::NoTranspose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, ::Test::bhalfScalarType, ::Test::bhalfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_t_bhalf_bhalf_right) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::Transpose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, ::Test::bhalfScalarType, ::Test::bhalfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_t_bhalf_bhalf_right) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::Transpose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, ::Test::bhalfScalarType, ::Test::bhalfScalarType, param_tag_type>();
+}
+#endif  // KOKKOS_BHALF_T_IS_FLOAT
+
+#if defined(KOKKOSKERNELS_INST_HALF) || \
+    (!defined(KOKKOSKERNELS_ETI_ONLY) && !defined(KOKKOSKERNELS_IMPL_CHECK_ETI_CALLS) && !KOKKOS_HALF_T_IS_FLOAT)
+/********************* BatchLayout::Left *********************/
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_nt_half_half_left) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::NoTranspose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, TestUtils::halfScalarType, TestUtils::halfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_nt_half_half_left) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::NoTranspose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, TestUtils::halfScalarType, TestUtils::halfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_t_half_half_left) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::Transpose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, TestUtils::halfScalarType, TestUtils::halfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_t_half_half_left) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::Transpose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, TestUtils::halfScalarType, TestUtils::halfScalarType, param_tag_type>();
+}
+/********************* BatchLayout::Right *********************/
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_nt_half_half_right) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::NoTranspose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, TestUtils::halfScalarType, TestUtils::halfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_nt_half_half_right) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::NoTranspose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, TestUtils::halfScalarType, TestUtils::halfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_t_half_half_right) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::Transpose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, TestUtils::halfScalarType, TestUtils::halfScalarType, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_t_half_half_right) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::Transpose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, TestUtils::halfScalarType, TestUtils::halfScalarType, param_tag_type>();
+}
+#endif  // KOKKOS_HALF_T_IS_FLOAT
+
+#if defined(KOKKOSKERNELS_INST_FLOAT)
+/********************* BatchLayout::Left *********************/
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_nt_float_float_left) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::NoTranspose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, float, float, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_nt_float_float_left) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::NoTranspose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, float, float, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_t_float_float_left) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::Transpose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, float, float, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_t_float_float_left) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::Transpose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, float, float, param_tag_type>();
+}
+/********************* BatchLayout::Right *********************/
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_nt_float_float_right) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::NoTranspose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, float, float, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_nt_float_float_right) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::NoTranspose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, float, float, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_t_float_float_right) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::Transpose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, float, float, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_t_float_float_right) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::Transpose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, float, float, param_tag_type>();
+}
+#endif
+
+#if defined(KOKKOSKERNELS_INST_DOUBLE)
+/********************* BatchLayout::Left *********************/
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_nt_double_double_left) {
+  using param_tag_type = TestUtils::SharedParamTag<Trans::NoTranspose, Trans::NoTranspose, BatchLayout::Left>;
+
+  test_batched_gemm<TestDevice, double, double, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_nt_double_double_left) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::NoTranspose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, double, double, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_t_double_double_left) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::Transpose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, double, double, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_t_double_double_left) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::Transpose, BatchLayout::Left> param_tag_type;
+
+  test_batched_gemm<TestDevice, double, double, param_tag_type>();
+}
+/********************* BatchLayout::Right *********************/
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_nt_double_double_right) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::NoTranspose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, double, double, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_nt_double_double_right) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::NoTranspose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, double, double, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_nt_t_double_double_right) {
+  typedef TestUtils::SharedParamTag<Trans::NoTranspose, Trans::Transpose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, double, double, param_tag_type>();
+}
+TEST_F(TestCategory, batched_scalar_batched_gemm_t_t_double_double_right) {
+  typedef TestUtils::SharedParamTag<Trans::Transpose, Trans::Transpose, BatchLayout::Right> param_tag_type;
+
+  test_batched_gemm<TestDevice, double, double, param_tag_type>();
+}
+#endif

@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+// SPDX-FileCopyrightText: Copyright Contributors to the Kokkos project
+#ifndef KOKKOSBLAS1_IMPL_DOT_SPEC_HPP_
+#define KOKKOSBLAS1_IMPL_DOT_SPEC_HPP_
+
+#include <KokkosKernels_config.h>
+#include <Kokkos_Core.hpp>
+#include <KokkosKernels_ArithTraits.hpp>
+#include <KokkosKernels_InnerProductSpaceTraits.hpp>
+
+// Include the actual functors
+#if !defined(KOKKOSKERNELS_ETI_ONLY) || KOKKOSKERNELS_IMPL_COMPILE_LIBRARY
+#include <KokkosBlas1_dot_impl.hpp>
+#include <KokkosBlas1_dot_mv_impl.hpp>
+#endif
+
+namespace KokkosBlas {
+namespace Impl {
+
+// Specialization struct which defines whether a specialization exists
+template <class execution_space, class AV, class XV, class YV, int Xrank = XV::rank, int Yrank = YV::rank>
+struct dot_eti_spec_avail {
+  enum : bool { value = false };
+};
+}  // namespace Impl
+}  // namespace KokkosBlas
+
+//
+// Macro for declaration of full specialization availability
+// KokkosBlas::Impl::Dot for rank == 1.  This is NOT for users!!!  All
+// the declarations of full specializations go in this header file.
+// We may spread out definitions (see _INST macro below) across one or
+// more .cpp files.
+#define KOKKOSBLAS1_DOT_ETI_SPEC_AVAIL(SCALAR, LAYOUT, EXEC_SPACE)                                          \
+  template <>                                                                                               \
+  struct dot_eti_spec_avail<                                                                                \
+      EXEC_SPACE, Kokkos::View<SCALAR, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,             \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 1, 1> {     \
+    enum : bool { value = true };                                                                           \
+  };                                                                                                        \
+  template <>                                                                                               \
+  struct dot_eti_spec_avail<                                                                                \
+      EXEC_SPACE, Kokkos::View<SCALAR, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,        \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,             \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 1, 1> {     \
+    enum : bool { value = true };                                                                           \
+  };
+
+//
+// Macro for declaration of full specialization availability
+// KokkosBlas::Impl::Dot for rank == 2.  This is NOT for users!!!  All
+// the declarations of full specializations go in this header file.
+// We may spread out definitions (see _DEF macro below) across one or
+// more .cpp files.
+//
+#define KOKKOSBLAS1_DOT_MV_ETI_SPEC_AVAIL(SCALAR, LAYOUT, EXEC_SPACE)                                        \
+  template <>                                                                                                \
+  struct dot_eti_spec_avail<                                                                                 \
+      EXEC_SPACE, Kokkos::View<SCALAR*, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,             \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 2, 2> {     \
+    enum : bool { value = true };                                                                            \
+  };                                                                                                         \
+  template <>                                                                                                \
+  struct dot_eti_spec_avail<                                                                                 \
+      EXEC_SPACE, Kokkos::View<SCALAR*, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,             \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 2, 1> {      \
+    enum : bool { value = true };                                                                            \
+  };                                                                                                         \
+  template <>                                                                                                \
+  struct dot_eti_spec_avail<                                                                                 \
+      EXEC_SPACE, Kokkos::View<SCALAR*, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,              \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 1, 2> {     \
+    enum : bool { value = true };                                                                            \
+  };
+
+// Include the actual specialization declarations
+#include <KokkosBlas1_dot_tpl_spec_avail.hpp>
+#include <generated_specializations_hpp/KokkosBlas1_dot_eti_spec_avail.hpp>
+#include <generated_specializations_hpp/KokkosBlas1_dot_mv_eti_spec_avail.hpp>
+
+namespace KokkosBlas {
+namespace Impl {
+
+// Unification layer
+template <class execution_space, class RV, class XV, class YV, int XV_Rank = XV::rank, int YV_Rank = YV::rank,
+          bool tpl_spec_avail = dot_tpl_spec_avail<execution_space, RV, XV, YV>::value,
+          bool eti_spec_avail = dot_eti_spec_avail<execution_space, RV, XV, YV>::value>
+struct Dot {
+  static void dot(const execution_space& space, const RV&, const XV& R, const YV& X);
+};
+
+#if !defined(KOKKOSKERNELS_ETI_ONLY) || KOKKOSKERNELS_IMPL_COMPILE_LIBRARY
+//! Full specialization of Dot for single vectors (1-D Views).
+//  The rank-1 case is currently the only one that may use a different
+//  accumulator type than <tt>InnerProductSpaceTraits::dot_type</tt>.
+template <class execution_space, class RV, class XV, class YV>
+struct Dot<execution_space, RV, XV, YV, 1, 1, false, KOKKOSKERNELS_IMPL_COMPILE_LIBRARY> {
+  // Check some things about the template parameters at compile time to get nice
+  // error messages, before using them under the assumption they are valid.
+  static_assert(Kokkos::is_view<XV>::value,
+                "KokkosBlas::Impl::"
+                "Dot<1-D>: XV is not a Kokkos::View.");
+  static_assert(Kokkos::is_view<YV>::value,
+                "KokkosBlas::Impl::"
+                "Dot<1-D>: YV is not a Kokkos::View.");
+  static_assert(Kokkos::is_view<RV>::value,
+                "KokkosBlas::Impl::"
+                "Dot<1-D>: RV is not a Kokkos::View.");
+  static_assert(RV::rank == 0,
+                "KokkosBlas::Impl::Dot<1-D>: "
+                "RV is not rank 0.");
+  static_assert(XV::rank == 1,
+                "KokkosBlas::Impl::Dot<1-D>: "
+                "XV is not rank 1.");
+  static_assert(YV::rank == 1,
+                "KokkosBlas::Impl::Dot<1-D>: "
+                "YV is not rank 1.");
+  static_assert(std::is_same<typename RV::value_type, typename RV::non_const_value_type>::value,
+                "KokkosBlas::Dot<1D>: R is const.  "
+                "It must be nonconst, because it is an output argument "
+                "(we have to be able to write to its entries).");
+
+  typedef typename YV::size_type size_type;
+  typedef typename RV::non_const_value_type dot_type;
+
+  static void dot(const execution_space& space, const RV& R, const XV& X, const YV& Y) {
+    Kokkos::Profiling::pushRegion(KOKKOSKERNELS_IMPL_COMPILE_LIBRARY ? "KokkosBlas::dot[ETI]"
+                                                                     : "KokkosBlas::dot[noETI]");
+#ifdef KOKKOSKERNELS_ENABLE_CHECK_SPECIALIZATION
+    if (KOKKOSKERNELS_IMPL_COMPILE_LIBRARY)
+      printf("KokkosBlas::dot<> ETI specialization for < %s , %s >\n", typeid(XV).name(), typeid(YV).name());
+    else {
+      printf("KokkosBlas::dot<> non-ETI specialization for < %s , %s >\n", typeid(XV).name(), typeid(YV).name());
+    }
+#endif
+    const size_type numElems = X.extent(0);
+
+    if (numElems < static_cast<size_type>(INT_MAX)) {
+      typedef int index_type;
+      DotFunctor<execution_space, RV, XV, YV, index_type> f{R, X, Y};
+      f.run("KokkosBlas::dot<1D>", space);
+    } else {
+      typedef int64_t index_type;
+      DotFunctor<execution_space, RV, XV, YV, index_type> f{R, X, Y};
+      f.run("KokkosBlas::dot<1D>", space);
+    }
+    Kokkos::Profiling::popRegion();
+  }
+};
+
+template <class execution_space, class RV, class XV, class YV, int X_Rank, int Y_Rank>
+struct Dot<execution_space, RV, XV, YV, X_Rank, Y_Rank, false, KOKKOSKERNELS_IMPL_COMPILE_LIBRARY> {
+  static_assert(Kokkos::is_view<XV>::value,
+                "KokkosBlas::Impl::"
+                "Dot<2-D>: XV is not a Kokkos::View.");
+  static_assert(Kokkos::is_view<YV>::value,
+                "KokkosBlas::Impl::"
+                "Dot<2-D>: YV is not a Kokkos::View.");
+  static_assert(RV::rank == 1,
+                "KokkosBlas::Impl::Dot<2-D>: "
+                "RV is not rank 1.");
+
+  typedef typename YV::size_type size_type;
+
+  // Helper to get the first column of a rank-1 or rank-2 view.
+  // This makes it easier to add a path for single-column dot.
+  template <typename V>
+  static auto getFirstColumn(const V& v, typename std::enable_if<V::rank == 2>::type* = nullptr) {
+    return Kokkos::subview(v, Kokkos::ALL(), 0);
+  }
+
+  template <typename V>
+  static V getFirstColumn(const V& v, typename std::enable_if<V::rank == 1>::type* = nullptr) {
+    return v;
+  }
+
+  static void dot(const execution_space& space, const RV& R, const XV& X, const YV& Y) {
+    Kokkos::Profiling::pushRegion(KOKKOSKERNELS_IMPL_COMPILE_LIBRARY ? "KokkosBlas::dot[ETI]"
+                                                                     : "KokkosBlas::dot[noETI]");
+#ifdef KOKKOSKERNELS_ENABLE_CHECK_SPECIALIZATION
+    if (KOKKOSKERNELS_IMPL_COMPILE_LIBRARY)
+      printf("KokkosBlas1::dot<> ETI specialization for < %s , %s , %s >\n", typeid(RV).name(), typeid(XV).name(),
+             typeid(YV).name());
+    else {
+      printf("KokkosBlas1::dot<> non-ETI specialization for < %s , %s , %s >\n", typeid(RV).name(), typeid(XV).name(),
+             typeid(YV).name());
+    }
+#endif
+
+    const size_type numRows = X.extent(0);
+    const size_type numDots = std::max(X.extent(1), Y.extent(1));
+    if (numDots == KokkosKernels::ArithTraits<size_type>::one()) {
+      auto R0 = Kokkos::subview(R, 0);
+      auto X0 = getFirstColumn(X);
+      auto Y0 = getFirstColumn(Y);
+      if (numRows < static_cast<size_type>(INT_MAX)) {
+        typedef int index_type;
+        DotFunctor<execution_space, decltype(R0), decltype(X0), decltype(Y0), index_type> f{R0, X0, Y0};
+        f.run("KokkosBlas::dot<1D>", space);
+      } else {
+        typedef int64_t index_type;
+        DotFunctor<execution_space, decltype(R0), decltype(X0), decltype(Y0), index_type> f{R0, X0, Y0};
+        f.run("KokkosBlas::dot<1D>", space);
+      }
+    } else {
+      if (numRows < static_cast<size_type>(INT_MAX) && numRows * numDots < static_cast<size_type>(INT_MAX)) {
+        typedef int index_type;
+        MV_Dot_Invoke<execution_space, RV, XV, YV, index_type>(space, R, X, Y);
+      } else {
+        typedef std::int64_t index_type;
+        MV_Dot_Invoke<execution_space, RV, XV, YV, index_type>(space, R, X, Y);
+      }
+    }
+    Kokkos::Profiling::popRegion();
+  }
+};
+#endif
+
+}  // namespace Impl
+}  // namespace KokkosBlas
+
+//
+// Macro for declaration of full specialization of
+// KokkosBlas::Impl::Dot for rank == 1.  This is NOT for users!!!  All
+// the declarations of full specializations go in this header file.
+// We may spread out definitions (see _DEF macro below) across one or
+// more .cpp files.
+//
+#define KOKKOSBLAS1_DOT_ETI_SPEC_DECL(SCALAR, LAYOUT, EXEC_SPACE)                                                   \
+  extern template struct Dot<                                                                                       \
+      EXEC_SPACE, Kokkos::View<SCALAR, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,         \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                     \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 1, 1, false, true>; \
+  extern template struct Dot<                                                                                       \
+      EXEC_SPACE, Kokkos::View<SCALAR, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                     \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 1, 1, false, true>;
+
+#include <generated_specializations_hpp/KokkosBlas1_dot_eti_spec_decl.hpp>
+
+#define KOKKOSBLAS1_DOT_ETI_SPEC_INST(SCALAR, LAYOUT, EXEC_SPACE)                                                     \
+  template struct Dot<                                                                                                \
+      EXEC_SPACE, Kokkos::View<SCALAR, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,           \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                       \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 1, 1, false, true>;   \
+  template struct Dot<EXEC_SPACE, Kokkos::View<SCALAR, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,  \
+                      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,       \
+                      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 1, 1, \
+                      false, true>;
+
+//
+//
+// Macro for definition of full specialization of
+// KokkosBlas::Impl::Dot for rank == 2.  This is NOT for users!!!  We
+// use this macro in one or more .cpp files in this directory.
+//
+#define KOKKOSBLAS1_DOT_MV_ETI_SPEC_DECL(SCALAR, LAYOUT, EXEC_SPACE)                                                 \
+  extern template struct Dot<                                                                                        \
+      EXEC_SPACE, Kokkos::View<SCALAR*, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,         \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                     \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 2, 2, false, true>; \
+  extern template struct Dot<                                                                                        \
+      EXEC_SPACE, Kokkos::View<SCALAR*, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,         \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                     \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 2, 1, false, true>;  \
+  extern template struct Dot<                                                                                        \
+      EXEC_SPACE, Kokkos::View<SCALAR*, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,         \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                      \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 1, 2, false, true>;
+
+#include <generated_specializations_hpp/KokkosBlas1_dot_mv_eti_spec_decl.hpp>
+
+#define KOKKOSBLAS1_DOT_MV_ETI_SPEC_INST(SCALAR, LAYOUT, EXEC_SPACE)                                                 \
+  template struct Dot<                                                                                               \
+      EXEC_SPACE, Kokkos::View<SCALAR*, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,         \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                     \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 2, 2, false, true>; \
+  template struct Dot<                                                                                               \
+      EXEC_SPACE, Kokkos::View<SCALAR*, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,         \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                     \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 2, 1, false, true>;  \
+  template struct Dot<                                                                                               \
+      EXEC_SPACE, Kokkos::View<SCALAR*, LAYOUT, Kokkos::HostSpace, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,         \
+      Kokkos::View<const SCALAR*, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>,                      \
+      Kokkos::View<const SCALAR**, LAYOUT, EXEC_SPACE, Kokkos::MemoryTraits<Kokkos::Unmanaged>>, 1, 2, false, true>;
+
+#include <KokkosBlas1_dot_tpl_spec_decl.hpp>
+
+#endif  // KOKKOSBLAS1_IMPL_DOT_SPEC_HPP_

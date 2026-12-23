@@ -1,0 +1,13 @@
+on:
+  push:
+    tags: '[0-9]+.[0-9]+.[0-9]+'
+
+permissions: read-all
+
+jobs:
+  release:
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+    uses: kokkos/kokkos/.github/workflows/publish-release.yml@7ebdace28e027ae837c47a98dda0696c36400e2a
