@@ -3,42 +3,52 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.core.specs.Lemmas.Numbers.Simd use get_or-zip_with, none_set
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_other, at_set_same
+from Rattle.core.specs.Numbers.Simd use any, bools, either
 from Rattle.dsp_core.specs.Lemmas.Canon use canon
-pub from Rattle.dsp_core.specs.Lemmas.DotAlgebra use dot_4way_eq_seq_q
-from Rattle.dsp_core.specs.Lemmas.ErrorExamples use fir_mac_fma64_near
+pub from Rattle.dsp_core.specs.Lemmas.DotAlgebra use
+    dot16_eq_seq_q, dot8_blocks_eq_seq_q, dot8_eq_seq_q, dot_4way_eq_seq_q, dot_4way_n_eq_seq_q
+from Rattle.dsp_core.specs.Lemmas.ErrorExamples use fir_mac_fma64_near, hsum4_f64_near
 from Rattle.dsp_core.specs.Lemmas.ErrorFloats use IsFinite, huge, real, tiny
 from Rattle.dsp_core.specs.Lemmas.ErrorLinear use atom, follows, linear, ◌&◌, ◌≤±◌
 from Rattle.dsp_core.specs.Lemmas.Estimate use
     add as est_add, check as est_check, given as est_given, mul as est_mul
+pub from Rattle.dsp_core.specs.Lemmas.FloatMinMax use absmax_step_nonneg, eq_absmax_step_swap
+pub from Rattle.dsp_core.specs.Lemmas.L2Algebra use l2_seq_self_zero_q, l2_seq_sym_q
 from Rattle.dsp_core.specs.Lemmas.Near use Near, Near-self, ulp
-from Rattle.dsp_core.specs.Lemmas.SimdLanes64 use simd_fma64, simd_mul64, simd_op64
+from Rattle.dsp_core.specs.Lemmas.SimdLanes use splat_lane_eq
+from Rattle.dsp_core.specs.Lemmas.SimdLanes64 use
+    lane_f64_set_other, lane_f64_set_same, simd_abs64, simd_add64_cc, simd_fma64, simd_lt64,
+    simd_mul64, simd_op64
+pub from Rattle.dsp_core.specs.Lemmas.SqrtMono use sqrt64_mono_le
 from RattleFloats.Solve.Rat use alike, atom as rat_atom, ring
 use Rattle.kk_kernels.crate.needs
 from Rattle.kk_kernels.specs use
-    axpby_fma64, axpby_nofma64, axpby_q, clane_f64, dot_combine4_fma, dot_lane16_fma, dot_lane4_fma,
-    dot_opt_f64, dot_seq_f64, dot_seq_q, dot_tail_fma, gemm_dot_fma, gemm_dot_nofma,
-    gemm_elem_fma, gemm_elem_nofma, gemm_scale_fma64, kk_add64, kk_f64_zero, kk_fma64, kk_mul64,
-    lane_f64, spmv_lane4_nofma, spmv_lane8_fma, spmv_opt_lane4, spmv_row_base_f64, spmv_row_opt_f64,
-    spmv_row_q, spmv_tail_fma, spmv_tail_nofma, u32_at
+    aabb_max_spec, absmax_step, axpby_fma64, axpby_nofma64, axpby_q, clane_f64, dot_seq_q,
+    gemm_dot_fma, gemm_dot_nofma, gemm_elem_fma, gemm_elem_nofma, gemm_scale_fma64, hsum4_f64,
+    kk_dot_combine4_fma, kk_dot_lane16_fma, kk_dot_lane4_fma, kk_dot_opt_f64, kk_dot_tail_fma,
+    kk_iamax_scan, kk_iamax_spec, kk_iamax_step, lane_f64, spmv_dot_opt_f64, spmv_hsum4_fma,
+    spmv_lane4_fma, spmv_lane4_nofma, spmv_row_base_f64, spmv_row_opt_f64, spmv_row_q,
+    spmv_tail_fma, spmv_tail_nofma, u32_at, zero64
 from RattleIeee.Arithmetic use add, mul, mul_add
-from RattleIeee.Compare use eq as float_eq
-from RattleIeee.Float use Float, binary64, canonical_nan, canonicalize
-from native.Bool use leb, leb-eq-false_iff, leb-eq-true_iff
-from native.List use elements, get_elem?, get_or, length, replicate, set
+from RattleIeee.Compare use eq as float_eq, lt as float_lt
+from RattleIeee.Float use Float, binary64, canonical_nan, canonicalize, with_sign
+from RattleIntegers.Integer use ℤ
+from native.List use elements, get_elem?, get_or, length, length-zip_with, set
 from reals.Dedekind use ℝ
 from reals.Dedekind.Real use ℝ_field
 from reals.Field.CompleteField use In, whole, ◌*◌ as ◌*ℝ◌, ◌+◌ as ◌+ℝ◌, ◌≤◌ as ◌≤ℝ◌
 from reals.Rational.Rat use ℚ, 𝟘, ◌*◌ as ◌*ℚ◌, ◌+◌ as ◌+ℚ◌
-from std.Bool use false, true
-from std.List use List, [], ◌∷◌
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], map, zip_with, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 pub ruleset default_tactic = (with_elements, auto, canon, elements)
 
 -- ============================================================================
--- Small list lookup helpers connecting `get_elem?` / `set` to `get_or`
+-- Small list lookup helper connecting `get_elem?` to `get_or`
 -- ============================================================================
 
 kk_get_or_some : {A : Type 0} (xs : List A) (i : ℕ) (v d : A)
@@ -47,68 +57,8 @@ kk_get_or_some [] _ _ _ h = grind only h
 kk_get_or_some (_ ∷ _) zero _ _ h = grind only h
 kk_get_or_some (_ ∷ xs) (suc i) v d h = kk_get_or_some xs i v d h
 
-kk_get_or_eq_of_get_elem : {A : Type 0} (xs ys : List A) (k : ℕ) (d : A)
-    → get_elem? xs k ≡ get_elem? ys k → get_or xs k d ≡ get_or ys k d
-kk_get_or_eq_of_get_elem [] [] _ _ _ = refl
-kk_get_or_eq_of_get_elem [] (_ ∷ _) zero _ h = grind only h
-kk_get_or_eq_of_get_elem [] (_ ∷ ys) (suc k) d h = kk_get_or_eq_of_get_elem [] ys k d h
-kk_get_or_eq_of_get_elem (_ ∷ _) [] zero _ h = grind only h
-kk_get_or_eq_of_get_elem (_ ∷ xs) [] (suc k) d h = kk_get_or_eq_of_get_elem xs [] k d h
-kk_get_or_eq_of_get_elem (_ ∷ _) (_ ∷ _) zero _ h = grind only h
-kk_get_or_eq_of_get_elem (_ ∷ xs) (_ ∷ ys) (suc k) d h = kk_get_or_eq_of_get_elem xs ys k d h
-
-kk_get_or_set_same : {A : Type 0} (xs : List A) (i : ℕ) (v d : A)
-    → i < length xs → get_or (set xs i v) i d ≡ v
-kk_get_or_set_same xs i v d hlt = kk_get_or_some (set xs i v) i v d (at_set_same xs i v hlt)
-
-kk_get_or_set_other : {A : Type 0} (xs : List A) (i k : ℕ) (v d : A)
-    → k ≢ i → get_or (set xs i v) k d ≡ get_or xs k d
-kk_get_or_set_other xs i k v d neq =
-    kk_get_or_eq_of_get_elem (set xs i v) xs k d (at_set_other xs i k v neq)
-
 -- ============================================================================
--- Safe f64x4 splat/op helper proofs (`load_f64x4`/`store_f64x4` reused from `dsp_core`)
--- ============================================================================
-
-pub splat_f64x4-returns {𝓁} : needs.splat_f64x4-returns-goal {𝓁}
-unfolding replicate
-splat_f64x4-returns known l lt =
-    let c : (l ≡ 0) ⊎ (l ≡ 1) ⊎ (l ≡ 2) ⊎ (l ≡ 3) = omega in
-    elim c [
-      | inl e0 ↦ grind_qf only (e0, known.splat.ensures.value)
-      | inr r1 ↦ elim r1 [
-          | inl e1 ↦ grind_qf only (e1, known.splat.ensures.value)
-          | inr r2 ↦ elim r2 [
-              | inl e2 ↦ grind_qf only (e2, known.splat.ensures.value)
-              | inr e3 ↦ grind_qf only (e3, known.splat.ensures.value)
-            ]
-        ]
-    ]
-
-pub add_f64x4-returns {𝓁} : needs.add_f64x4-returns-goal {𝓁}
-add_f64x4-returns known l lt =
-    simd_op64 (add binary64) known.args.a known.args.b known.add.result l
-      known.add.ensures.value
-      (omega only (lt, known.ranges.a-length))
-      (omega only (lt, known.ranges.b-length))
-
-pub mul_f64x4-returns {𝓁} : needs.mul_f64x4-returns-goal {𝓁}
-mul_f64x4-returns known l lt =
-    simd_mul64 known.args.a known.args.b known.mul.result l
-      known.mul.ensures.value
-      (omega only (lt, known.ranges.a-length))
-      (omega only (lt, known.ranges.b-length))
-
-pub fma_f64x4-returns {𝓁} : needs.fma_f64x4-returns-goal {𝓁}
-fma_f64x4-returns known l lt =
-    simd_fma64 known.args.a known.args.b known.args.c known.mul_add.result l
-      known.mul_add.ensures.value
-      (omega only (lt, known.ranges.a-length))
-      (omega only (lt, known.ranges.b-length))
-      (omega only (lt, known.ranges.c-length))
-
--- ============================================================================
--- 1. CSR SpMV proofs (`spmv_csr_f64_base` and `spmv_csr_f64_opt`)
+-- 1. CSR SpMV proofs (`spmv_csr_f64_base`, `spmv_row_dot_opt`, `spmv_csr_f64_opt`)
 -- ============================================================================
 
 spmv_base_lane_step :
@@ -199,13 +149,13 @@ spmv_csr_f64_base-spmv_base_row-preserved known =
             (u32_at known.args.row_map.now r0) (u32_at known.args.row_map.now (r0 + 1)) =
         elim known.if-beta-eq0.branch [
           | inl w ↦
-              let hset = ap (λ ys. lane_f64 ys r0) w.y-is ∙ kk_get_or_set_same known.spmv_base_row.y r0 w.mul64-y.result canonical_nan hrlt in
+              let hset = ap (λ ys. lane_f64 ys r0) w.y-is ∙ lane_f64_set_same known.spmv_base_row.y r0 w.mul64-y.result hrlt in
               grind only (jbeg_eq, jend_eq, known.jdist.is, hjdist, hjend, hset, w.if-beta-eq0.is, w.mul64-y.ensures.value,
                           known.add64.ensures.value, known.add64-2.ensures.value, known.add64-sum.ensures.value,
                           known.spmv_base_tail.invariant.2, known.spmv_base_unroll.invariant.3,
                           known.spmv_base_unroll.invariant.4, known.spmv_base_unroll.invariant.5, canon)
           | inr w ↦
-              let hset = ap (λ ys. lane_f64 ys r0) w.y-is ∙ kk_get_or_set_same known.spmv_base_row.y r0 w.add64-y.result canonical_nan hrlt in
+              let hset = ap (λ ys. lane_f64 ys r0) w.y-is ∙ lane_f64_set_same known.spmv_base_row.y r0 w.add64-y.result hrlt in
               let hye = kk_get_or_some known.spmv_base_row.y r0 w.element-y.value canonical_nan w.element-y.is in
               grind only (jbeg_eq, jend_eq, known.jdist.is, hjdist, hjend, hy0, hye, hset, w.if-beta-eq0.is,
                           w.mul64-else-beta-eq0.ensures.value, w.mul64-else-beta-eq0-2.ensures.value, w.add64-y.ensures.value,
@@ -216,8 +166,8 @@ spmv_csr_f64_base-spmv_base_row-preserved known =
     let hother : (k : ℕ) → k ≢ r0 → lane_f64 known.if-beta-eq0.y k ≡ lane_f64 known.spmv_base_row.y k =
         λ k neq.
           elim known.if-beta-eq0.branch [
-            | inl w ↦ ap (λ ys. lane_f64 ys k) w.y-is ∙ kk_get_or_set_other known.spmv_base_row.y r0 k w.mul64-y.result canonical_nan neq
-            | inr w ↦ ap (λ ys. lane_f64 ys k) w.y-is ∙ kk_get_or_set_other known.spmv_base_row.y r0 k w.add64-y.result canonical_nan neq
+            | inl w ↦ ap (λ ys. lane_f64 ys k) w.y-is ∙ lane_f64_set_other known.spmv_base_row.y r0 k w.mul64-y.result neq
+            | inr w ↦ ap (λ ys. lane_f64 ys k) w.y-is ∙ lane_f64_set_other known.spmv_base_row.y r0 k w.add64-y.result neq
           ] in
     ( omega
     , omega only (known.if-beta-eq0.y-keeps_length, inv.1)
@@ -233,147 +183,84 @@ spmv_csr_f64_base-spmv_base_row-preserved known =
         ho ∙ hs
     )
 
-pub spmv_csr_f64_opt-spmv_opt_tail-init {𝓁} : needs.spmv_csr_f64_opt-spmv_opt_tail-init-goal {𝓁}
-spmv_csr_f64_opt-spmv_opt_tail-init known =
-    let inv8 = known.spmv_opt_vec8.invariant in
-    let hblk : known.spmv_opt_vec8.blk ≡ known.b8.result = omega only (inv8.0, known.spmv_opt_vec8-test.is) in
-    let hj8 : known.spmv_opt_vec8.j ≡ known.jbeg.result + known.b8.result * 8 = omega only (inv8.1, hblk) in
-    let jbeg = known.jbeg.result in
-    let jend = known.jend.result in
-    let b8 = known.b8.result in
-    let hle_be : jbeg ≤ jend =
-        let r0 = known.spmv_opt_row.r in
-        let hb : jbeg ≡ u32_at known.args.row_map.now r0 =
-            known.jbeg.is ∙ sym (kk_get_or_some known.args.row_map.now r0 known.element-row_map.value 0 known.element-row_map.is) in
-        let he : jend ≡ u32_at known.args.row_map.now (r0 + 1) =
-            known.jend.is ∙ sym (kk_get_or_some known.args.row_map.now (r0 + 1) known.element-row_map-2.value 0 known.element-row_map-2.is) in
-        omega only (hb, he, known.requires.2 r0 (omega only (known.spmv_opt_row-test.is, known.len-nrows.ensures.value))) in
-    elim known.if-jend-ge4.branch [
-      | inl w ↦
-          let hleb : leb 1 ((jend - (jbeg + b8 * 8)) / 4) ≡ true =
-              (leb-eq-true_iff 1 ((jend - (jbeg + b8 * 8)) / 4)).1 (omega only (hj8, w.if-jend-ge4.is, known.b8.is, hle_be)) in
-          let hj4 : known.if-jend-ge4.j ≡ jbeg + ((jend - jbeg) / 4) * 4 =
-              omega only (w.j-is, w.j.is, hj8, w.if-jend-ge4.is, known.b8.is, hle_be) in
-          let hsub0 : known.if-jend-ge4.j - (jbeg + ((jend - jbeg) / 4) * 4) ≡ 0 = omega only hj4 in
-          let hlane : (l : ℕ) → l < 4 →
-              clane_f64 known.if-jend-ge4.v_acc l
-              ≡ spmv_opt_lane4 known.args.entries.now known.args.values.now known.args.x.now jbeg jend l =
-              λ l lt.
-                let h0 = inv8.2 l lt in
-                let h1 = inv8.3 l lt in
-                let hadd = known.add_f64x4-v_acc.ensures.value l lt in
-                let hvv = w.load_f64x4-vv.ensures.value l lt in
-                let hxv = w.gather_f64x4-xv.ensures.value l lt in
-                let hfma = w.fma_f64x4-v_acc.ensures.value l lt in
-                grind only (w.v_acc-is, known.b8.is, hblk, hj8, hleb, h0, h1, hadd, hvv, hxv, hfma, canon) in
-          ( omega only hj4
-          , omega only (w.j-is, w.j.is, w.if-jend-ge4.is, hle_be, hj8, known.b8.is)
-          , grind only (hsub0, known.hsum_f64x4-sum.ensures.value, hlane 0 omega, hlane 1 omega, hlane 2 omega, hlane 3 omega, canon)
-          )
-      | inr w ↦
-          let hleb : leb 1 ((jend - (jbeg + b8 * 8)) / 4) ≡ false =
-              (leb-eq-false_iff 1 ((jend - (jbeg + b8 * 8)) / 4)).1 (omega only (hj8, w.if-jend-ge4.is, known.b8.is, hle_be)) in
-          let hj4 : known.if-jend-ge4.j ≡ jbeg + ((jend - jbeg) / 4) * 4 =
-              omega only (w.j-is, hj8, w.if-jend-ge4.is, known.b8.is, hle_be) in
-          let hsub0 : known.if-jend-ge4.j - (jbeg + ((jend - jbeg) / 4) * 4) ≡ 0 = omega only hj4 in
-          let hlane : (l : ℕ) → l < 4 →
-              clane_f64 known.if-jend-ge4.v_acc l
-              ≡ spmv_opt_lane4 known.args.entries.now known.args.values.now known.args.x.now jbeg jend l =
-              λ l lt.
-                let h0 = inv8.2 l lt in
-                let h1 = inv8.3 l lt in
-                let hadd = known.add_f64x4-v_acc.ensures.value l lt in
-                grind only (w.v_acc-is, known.b8.is, hblk, hj8, hleb, h0, h1, hadd, canon) in
-          ( omega only hj4
-          , omega only (w.j-is, hj8, known.b8.is, hle_be)
-          , grind only (hsub0, known.hsum_f64x4-sum.ensures.value, hlane 0 omega, hlane 1 omega, hlane 2 omega, hlane 3 omega, canon)
-          )
-    ]
+spmv_opt_lane4_step :
+    (entries : List ℕ) (values x : List Float)
+    (jbeg lane blk blk_next pos col : ℕ) (acc res val xv : Float)
+    → blk_next ≡ suc blk → pos ≡ jbeg + blk * 4 + lane
+    → canonicalize acc ≡ spmv_lane4_fma entries values x jbeg lane blk
+    → get_elem? values pos ≡ Some val
+    → get_elem? entries pos ≡ Some col
+    → get_elem? x col ≡ Some xv
+    → canonicalize res ≡ mul_add binary64 val xv acc
+    → canonicalize res ≡ spmv_lane4_fma entries values x jbeg lane blk_next
+spmv_opt_lane4_step entries values x jbeg lane blk blk_next pos col acc res val xv
+    hsuc hpos hacc hv he hx hres =
+    let hvl : lane_f64 values pos ≡ val = kk_get_or_some values pos val canonical_nan hv in
+    let hel : u32_at entries pos ≡ col = kk_get_or_some entries pos col 0 he in
+    let hxl : lane_f64 x col ≡ xv = kk_get_or_some x col xv canonical_nan hx in
+    grind only (hsuc, hpos, hacc, hvl, hel, hxl, hres, canon)
 
-pub spmv_csr_f64_opt-in_bounds-entries {𝓁} : needs.spmv_csr_f64_opt-in_bounds-entries-goal {𝓁}
-spmv_csr_f64_opt-in_bounds-entries known =
-    let r0 = known.spmv_opt_row.r in
-    let he : known.jend.result ≡ u32_at known.args.row_map.now (r0 + 1) =
-        known.jend.is ∙ sym (kk_get_or_some known.args.row_map.now (r0 + 1) known.element-row_map-2.value 0 known.element-row_map-2.is) in
-    let hnnz = known.requires.3 r0 (omega only (known.spmv_opt_row-test.is, known.len-nrows.ensures.value)) in
-    omega only (known.spmv_opt_tail-test.is, he, hnnz, known.requires.1)
+pub spmv_row_dot_opt-spmv_dot_vec4-preserved {𝓁} : needs.spmv_row_dot_opt-spmv_dot_vec4-preserved-goal {𝓁}
+spmv_row_dot_opt-spmv_dot_vec4-preserved known =
+    let inv = known.spmv_dot_vec4.invariant in
+    let e = known.args.entries.now in
+    let v = known.args.values.now in
+    let x = known.args.x.now in
+    let jb = known.args.jbeg in
+    let j0 = known.spmv_dot_vec4.j in
+    let blk = (j0 - jb) / 4 in
+    let blk_next = (known.j.result - jb) / 4 in
+    let hsuc : blk_next ≡ suc blk = omega only (inv.0, inv.2, known.j.is) in
+    ( omega
+    , omega only (inv.0, inv.2, known.spmv_dot_vec4-test.is, known.j4.is, known.j.is)
+    , omega only (inv.0, inv.2, known.j.is)
+    , spmv_opt_lane4_step e v x jb 0 blk blk_next j0 known.c0.result
+        known.spmv_dot_vec4.s0 known.fir_mac_fma64-s0.result known.element-values.value known.element-x.value
+        hsuc (omega only (inv.0, inv.2)) inv.3 known.element-values.is
+        (known.element-entries.is ∙ ap Some (sym known.c0.is))
+        known.element-x.is known.fir_mac_fma64-s0.ensures.value
+    , spmv_opt_lane4_step e v x jb 1 blk blk_next (j0 + 1) known.c1.result
+        known.spmv_dot_vec4.s1 known.fir_mac_fma64-s1.result known.element-values-2.value known.element-x-2.value
+        hsuc (omega only (inv.0, inv.2)) inv.4 known.element-values-2.is
+        (known.element-entries-2.is ∙ ap Some (sym known.c1.is))
+        known.element-x-2.is known.fir_mac_fma64-s1.ensures.value
+    , spmv_opt_lane4_step e v x jb 2 blk blk_next (j0 + 2) known.c2.result
+        known.spmv_dot_vec4.s2 known.fir_mac_fma64-s2.result known.element-values-3.value known.element-x-3.value
+        hsuc (omega only (inv.0, inv.2)) inv.5 known.element-values-3.is
+        (known.element-entries-3.is ∙ ap Some (sym known.c2.is))
+        known.element-x-3.is known.fir_mac_fma64-s2.ensures.value
+    , spmv_opt_lane4_step e v x jb 3 blk blk_next (j0 + 3) known.c3.result
+        known.spmv_dot_vec4.s3 known.fir_mac_fma64-s3.result known.element-values-4.value known.element-x-4.value
+        hsuc (omega only (inv.0, inv.2)) inv.6 known.element-values-4.is
+        (known.element-entries-4.is ∙ ap Some (sym known.c3.is))
+        known.element-x-4.is known.fir_mac_fma64-s3.ensures.value
+    )
 
-pub spmv_csr_f64_opt-in_bounds-x {𝓁} : needs.spmv_csr_f64_opt-in_bounds-x-goal {𝓁}
-spmv_csr_f64_opt-in_bounds-x known =
-    let r0 = known.spmv_opt_row.r in
-    let he : known.jend.result ≡ u32_at known.args.row_map.now (r0 + 1) =
-        known.jend.is ∙ sym (kk_get_or_some known.args.row_map.now (r0 + 1) known.element-row_map-2.value 0 known.element-row_map-2.is) in
-    let hnnz = known.requires.3 r0 (omega only (known.spmv_opt_row-test.is, known.len-nrows.ensures.value)) in
-    let hp : known.spmv_opt_tail.j < length known.args.values.now =
-        omega only (known.spmv_opt_tail-test.is, he, hnnz) in
-    let hc : known.c.result ≡ u32_at known.args.entries.now known.spmv_opt_tail.j =
-        known.c.is ∙ sym (kk_get_or_some known.args.entries.now known.spmv_opt_tail.j known.element-entries.value 0 known.element-entries.is) in
-    omega only (hc, known.requires.4 known.spmv_opt_tail.j hp)
+pub spmv_row_dot_opt-in_bounds-x-5 {𝓁} : needs.spmv_row_dot_opt-in_bounds-x-5-goal {𝓁}
+spmv_row_dot_opt-in_bounds-x-5 known =
+    let hlt : known.spmv_dot_tail.j < length known.args.values.now =
+        omega only (known.spmv_dot_tail-test.is, known.requires.2) in
+    let hcol = known.requires.3 known.spmv_dot_tail.j hlt in
+    let hel = kk_get_or_some known.args.entries.now known.spmv_dot_tail.j known.element-entries.value 0 known.element-entries.is in
+    let hc : known.c.result ≡ u32_at known.args.entries.now known.spmv_dot_tail.j = known.c.is ∙ sym hel in
+    omega only (hcol, hc)
 
-pub spmv_csr_f64_opt-spmv_opt_tail-preserved {𝓁} : needs.spmv_csr_f64_opt-spmv_opt_tail-preserved-goal {𝓁}
-spmv_csr_f64_opt-spmv_opt_tail-preserved known =
-    let inv = known.spmv_opt_tail.invariant in
-    let j4 = known.jbeg.result + ((known.jend.result - known.jbeg.result) / 4) * 4 in
-    let hstep : known.j.result - j4 ≡ suc (known.spmv_opt_tail.j - j4) = omega only (inv.0, known.j.is) in
-    let hp : known.spmv_opt_tail.j ≡ j4 + (known.spmv_opt_tail.j - j4) = omega only inv.0 in
-    let hvl = kk_get_or_some known.args.values.now known.spmv_opt_tail.j known.element-values.value canonical_nan known.element-values.is in
-    let hel = kk_get_or_some known.args.entries.now known.spmv_opt_tail.j known.element-entries.value 0 known.element-entries.is in
+pub spmv_row_dot_opt-spmv_dot_tail-preserved {𝓁} : needs.spmv_row_dot_opt-spmv_dot_tail-preserved-goal {𝓁}
+spmv_row_dot_opt-spmv_dot_tail-preserved known =
+    let inv = known.spmv_dot_tail.invariant in
+    let j4 = known.j4.result in
+    let hstep : known.j.result - j4 ≡ suc (known.spmv_dot_tail.j - j4) = omega only (inv.0, known.j.is) in
+    let hp : known.spmv_dot_tail.j ≡ j4 + (known.spmv_dot_tail.j - j4) = omega only inv.0 in
+    let hvl = kk_get_or_some known.args.values.now known.spmv_dot_tail.j known.element-values.value canonical_nan known.element-values.is in
+    let hel = kk_get_or_some known.args.entries.now known.spmv_dot_tail.j known.element-entries.value 0 known.element-entries.is in
     let hxl = kk_get_or_some known.args.x.now known.c.result known.element-x.value canonical_nan known.element-x.is in
     ( omega
     , omega
-    , grind only (hstep, hp, inv.2, hvl, hel, hxl, known.c.is, known.mul_add-sum.ensures.value, canon)
-    )
-
-pub spmv_csr_f64_opt-spmv_opt_row-preserved {𝓁} : needs.spmv_csr_f64_opt-spmv_opt_row-preserved-goal {𝓁}
-spmv_csr_f64_opt-spmv_opt_row-preserved known =
-    let inv = known.spmv_opt_row.invariant in
-    let r0 = known.spmv_opt_row.r in
-    let jbeg_eq : known.jbeg.result ≡ u32_at known.args.row_map.now r0 =
-        known.jbeg.is ∙ sym (kk_get_or_some known.args.row_map.now r0 known.element-row_map.value 0 known.element-row_map.is) in
-    let jend_eq : known.jend.result ≡ u32_at known.args.row_map.now (r0 + 1) =
-        known.jend.is ∙ sym (kk_get_or_some known.args.row_map.now (r0 + 1) known.element-row_map-2.value 0 known.element-row_map-2.is) in
-    let hjend : known.spmv_opt_tail.j ≡ known.jend.result = omega only (known.spmv_opt_tail.invariant.1, known.spmv_opt_tail-test.is) in
-    let hy0 : lane_f64 known.spmv_opt_row.y r0 ≡ lane_f64 known.args.y.old r0 = inv.3 r0 omega known.spmv_opt_row-test.is in
-    let hrlt : r0 < length known.spmv_opt_row.y = omega only (known.spmv_opt_row-test.is, inv.1) in
-    let hval :
-        clane_f64 known.if-beta-eq0.y r0
-        ≡ spmv_row_opt_f64 known.args.entries.now known.args.values.now known.args.x.now
-            known.args.alpha known.args.beta (lane_f64 known.args.y.old r0)
-            (u32_at known.args.row_map.now r0) (u32_at known.args.row_map.now (r0 + 1)) =
-        elim known.if-beta-eq0.branch [
-          | inl w ↦
-              let hset = ap (λ ys. lane_f64 ys r0) w.y-is ∙ kk_get_or_set_same known.spmv_opt_row.y r0 w.mul64-y.result canonical_nan hrlt in
-              grind only (jbeg_eq, jend_eq, hjend, hset, w.if-beta-eq0.is, w.mul64-y.ensures.value,
-                          known.spmv_opt_tail.invariant.2, canon)
-          | inr w ↦
-              let hset = ap (λ ys. lane_f64 ys r0) w.y-is ∙ kk_get_or_set_same known.spmv_opt_row.y r0 w.mul_add-y.result canonical_nan hrlt in
-              let hye = kk_get_or_some known.spmv_opt_row.y r0 w.element-y.value canonical_nan w.element-y.is in
-              grind only (jbeg_eq, jend_eq, hjend, hy0, hye, hset, w.if-beta-eq0.is,
-                          w.mul64.ensures.value, w.mul_add-y.ensures.value,
-                          known.spmv_opt_tail.invariant.2, canon)
-        ] in
-    let hother : (k : ℕ) → k ≢ r0 → lane_f64 known.if-beta-eq0.y k ≡ lane_f64 known.spmv_opt_row.y k =
-        λ k neq.
-          elim known.if-beta-eq0.branch [
-            | inl w ↦ ap (λ ys. lane_f64 ys k) w.y-is ∙ kk_get_or_set_other known.spmv_opt_row.y r0 k w.mul64-y.result canonical_nan neq
-            | inr w ↦ ap (λ ys. lane_f64 ys k) w.y-is ∙ kk_get_or_set_other known.spmv_opt_row.y r0 k w.mul_add-y.result canonical_nan neq
-          ] in
-    ( omega
-    , omega only (known.if-beta-eq0.y-keeps_length, inv.1)
-    , λ k hlt.
-        let sp : (k < r0) ⊎ (k ≡ r0) = omega only (hlt, known.r.is) in
-        elim sp [
-          | inl lt ↦ grind_qf only (hother k omega, inv.2 k lt)
-          | inr eq ↦ grind_qf only (eq, hval)
-        ]
-    , λ k hge hkn.
-        let ho = hother k (omega only (hge, known.r.is)) in
-        let hs = inv.3 k (omega only (hge, known.r.is)) hkn in
-        ho ∙ hs
+    , grind only (hstep, hp, inv.2, hvl, hel, hxl, known.c.is, known.fir_mac_fma64-sum.ensures.value, canon)
     )
 
 -- ============================================================================
--- 2. Batched 8x8 f64 GEMM proofs (`base`, `gemm_panel_4x8_opt`, `opt`)
+-- 2. Batched 8x8 f64 GEMM proofs (`base`, `gemm_panel_4x8_acc`, `bz`/`bg`, `opt`)
 -- ============================================================================
 
 gemm_idx_decompose :
@@ -401,7 +288,7 @@ batched_gemm_8x8_f64_base-gemm_base_col-preserved known =
         ≡ gemm_elem_nofma known.args.alpha known.args.beta known.args.a.now known.args.b.now known.args.c.old idx =
         elim known.if-alpha-eq0.branch [
           | inl wa ↦
-              let hset = ap (λ ys. lane_f64 ys idx) wa.c-is ∙ kk_get_or_set_same known.gemm_base_col.c idx known.if-beta-eq0.c_scaled canonical_nan hidx_lt in
+              let hset = ap (λ ys. lane_f64 ys idx) wa.c-is ∙ lane_f64_set_same known.gemm_base_col.c idx known.if-beta-eq0.c_scaled hidx_lt in
               elim known.if-beta-eq0.branch [
                 | inl wb0 ↦ grind only (hidx, hdec.0, hdec.1, hdec.2, hp8, hc0, hset, wa.if-alpha-eq0.is, wb0.c_scaled-is, wb0.if-beta-eq0.is, canon)
                 | inr wb0 ↦
@@ -415,7 +302,7 @@ batched_gemm_8x8_f64_base-gemm_base_col-preserved known =
                     ]
               ]
           | inr wa ↦
-              let hset = ap (λ ys. lane_f64 ys idx) wa.c-is ∙ kk_get_or_set_same known.gemm_base_col.c idx wa.add64-c.result canonical_nan hidx_lt in
+              let hset = ap (λ ys. lane_f64 ys idx) wa.c-is ∙ lane_f64_set_same known.gemm_base_col.c idx wa.add64-c.result hidx_lt in
               elim known.if-beta-eq0.branch [
                 | inl wb0 ↦ grind only (hidx, hdec.0, hdec.1, hdec.2, hp8, hc0, hset, wa.if-alpha-eq0.is, wa.mul64-else-alpha-eq0.ensures.value, wa.add64-c.ensures.value, known.gemm_base_k.invariant.1, wb0.c_scaled-is, wb0.if-beta-eq0.is, canon)
                 | inr wb0 ↦
@@ -432,8 +319,8 @@ batched_gemm_8x8_f64_base-gemm_base_col-preserved known =
     let hother : (k : ℕ) → k ≢ idx → lane_f64 known.if-alpha-eq0.c k ≡ lane_f64 known.gemm_base_col.c k =
         λ k neq.
           elim known.if-alpha-eq0.branch [
-            | inl w ↦ ap (λ ys. lane_f64 ys k) w.c-is ∙ kk_get_or_set_other known.gemm_base_col.c idx k known.if-beta-eq0.c_scaled canonical_nan neq
-            | inr w ↦ ap (λ ys. lane_f64 ys k) w.c-is ∙ kk_get_or_set_other known.gemm_base_col.c idx k w.add64-c.result canonical_nan neq
+            | inl w ↦ ap (λ ys. lane_f64 ys k) w.c-is ∙ lane_f64_set_other known.gemm_base_col.c idx k known.if-beta-eq0.c_scaled neq
+            | inr w ↦ ap (λ ys. lane_f64 ys k) w.c-is ∙ lane_f64_set_other known.gemm_base_col.c idx k w.add64-c.result neq
           ] in
     ( omega
     , omega only (known.if-alpha-eq0.c-keeps_length, inv.1)
@@ -455,13 +342,13 @@ gemm_fma_lane_step :
     → clane_f64 v_old l ≡ gemm_dot_fma a b off row col p
     → lane_f64 va l ≡ lane_f64 a (off + row * 8 + p)
     → lane_f64 vb l ≡ lane_f64 b (off + p * 8 + col)
-    → clane_f64 v_new l ≡ kk_fma64 (lane_f64 va l) (lane_f64 vb l) (lane_f64 v_old l)
+    → clane_f64 v_new l ≡ mul_add binary64 (lane_f64 va l) (lane_f64 vb l) (lane_f64 v_old l)
     → clane_f64 v_new l ≡ gemm_dot_fma a b off row col p_next
 gemm_fma_lane_step a b v_old v_new va vb off row col l p p_next hp lt ho ha hb hf =
     grind only (hp, ho, ha, hb, hf, canon)
 
-pub gemm_panel_4x8_opt-gemm_panel_k-preserved {𝓁} : needs.gemm_panel_4x8_opt-gemm_panel_k-preserved-goal {𝓁}
-gemm_panel_4x8_opt-gemm_panel_k-preserved known =
+pub gemm_panel_4x8_acc-gemm_panel_k-preserved {𝓁} : needs.gemm_panel_4x8_acc-gemm_panel_k-preserved-goal {𝓁}
+gemm_panel_4x8_acc-gemm_panel_k-preserved known =
     let inv = known.gemm_panel_k.invariant in
     let p = known.gemm_panel_k.p in
     let hp : known.p.result ≡ suc p = omega only known.p.is in
@@ -483,192 +370,358 @@ gemm_panel_4x8_opt-gemm_panel_k-preserved known =
         ∙ ap (lane_f64 a) (omega only known.a_row3.is) in
     ( omega
     , λ l lt.
-        gemm_fma_lane_step a b known.gemm_panel_k.c0_lo known.fma_f64x4-c0_lo.result known.splat_f64x4-a0.result known.load_f64x4-b_lo.result off r0 l l p known.p.result hp lt
+        gemm_fma_lane_step a b known.gemm_panel_k.c0_lo known.fir_mac_fma_f64x4-c0_lo.result known.splat-a0.result known.load_f64x4-b_lo.result off r0 l l p known.p.result hp lt
           (inv.1 l lt)
-          (known.splat_f64x4-a0.ensures.value l lt ∙ ha0_val)
+          (splat_lane_eq 4 known.element-a.value known.splat-a0.result l known.splat-a0.ensures.value lt ∙ ha0_val)
           (known.load_f64x4-b_lo.ensures.value l lt ∙ ap (lane_f64 b) (omega only known.b_off.is))
-          (known.fma_f64x4-c0_lo.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-c0_lo.ensures.value l lt)
     , λ l lt.
-        gemm_fma_lane_step a b known.gemm_panel_k.c0_hi known.fma_f64x4-c0_hi.result known.splat_f64x4-a0.result known.load_f64x4-b_hi.result off r0 (4 + l) l p known.p.result hp lt
+        gemm_fma_lane_step a b known.gemm_panel_k.c0_hi known.fir_mac_fma_f64x4-c0_hi.result known.splat-a0.result known.load_f64x4-b_hi.result off r0 (4 + l) l p known.p.result hp lt
           (inv.2 l lt)
-          (known.splat_f64x4-a0.ensures.value l lt ∙ ha0_val)
+          (splat_lane_eq 4 known.element-a.value known.splat-a0.result l known.splat-a0.ensures.value lt ∙ ha0_val)
           (known.load_f64x4-b_hi.ensures.value l lt ∙ ap (lane_f64 b) (omega only known.b_off.is))
-          (known.fma_f64x4-c0_hi.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-c0_hi.ensures.value l lt)
     , λ l lt.
-        gemm_fma_lane_step a b known.gemm_panel_k.c1_lo known.fma_f64x4-c1_lo.result known.splat_f64x4-a1.result known.load_f64x4-b_lo.result off (r0 + 1) l l p known.p.result hp lt
+        gemm_fma_lane_step a b known.gemm_panel_k.c1_lo known.fir_mac_fma_f64x4-c1_lo.result known.splat-a1.result known.load_f64x4-b_lo.result off (r0 + 1) l l p known.p.result hp lt
           (inv.3 l lt)
-          (known.splat_f64x4-a1.ensures.value l lt ∙ ha1_val)
+          (splat_lane_eq 4 known.element-a-2.value known.splat-a1.result l known.splat-a1.ensures.value lt ∙ ha1_val)
           (known.load_f64x4-b_lo.ensures.value l lt ∙ ap (lane_f64 b) (omega only known.b_off.is))
-          (known.fma_f64x4-c1_lo.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-c1_lo.ensures.value l lt)
     , λ l lt.
-        gemm_fma_lane_step a b known.gemm_panel_k.c1_hi known.fma_f64x4-c1_hi.result known.splat_f64x4-a1.result known.load_f64x4-b_hi.result off (r0 + 1) (4 + l) l p known.p.result hp lt
+        gemm_fma_lane_step a b known.gemm_panel_k.c1_hi known.fir_mac_fma_f64x4-c1_hi.result known.splat-a1.result known.load_f64x4-b_hi.result off (r0 + 1) (4 + l) l p known.p.result hp lt
           (inv.4 l lt)
-          (known.splat_f64x4-a1.ensures.value l lt ∙ ha1_val)
+          (splat_lane_eq 4 known.element-a-2.value known.splat-a1.result l known.splat-a1.ensures.value lt ∙ ha1_val)
           (known.load_f64x4-b_hi.ensures.value l lt ∙ ap (lane_f64 b) (omega only known.b_off.is))
-          (known.fma_f64x4-c1_hi.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-c1_hi.ensures.value l lt)
     , λ l lt.
-        gemm_fma_lane_step a b known.gemm_panel_k.c2_lo known.fma_f64x4-c2_lo.result known.splat_f64x4-a2.result known.load_f64x4-b_lo.result off (r0 + 2) l l p known.p.result hp lt
+        gemm_fma_lane_step a b known.gemm_panel_k.c2_lo known.fir_mac_fma_f64x4-c2_lo.result known.splat-a2.result known.load_f64x4-b_lo.result off (r0 + 2) l l p known.p.result hp lt
           (inv.5 l lt)
-          (known.splat_f64x4-a2.ensures.value l lt ∙ ha2_val)
+          (splat_lane_eq 4 known.element-a-3.value known.splat-a2.result l known.splat-a2.ensures.value lt ∙ ha2_val)
           (known.load_f64x4-b_lo.ensures.value l lt ∙ ap (lane_f64 b) (omega only known.b_off.is))
-          (known.fma_f64x4-c2_lo.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-c2_lo.ensures.value l lt)
     , λ l lt.
-        gemm_fma_lane_step a b known.gemm_panel_k.c2_hi known.fma_f64x4-c2_hi.result known.splat_f64x4-a2.result known.load_f64x4-b_hi.result off (r0 + 2) (4 + l) l p known.p.result hp lt
+        gemm_fma_lane_step a b known.gemm_panel_k.c2_hi known.fir_mac_fma_f64x4-c2_hi.result known.splat-a2.result known.load_f64x4-b_hi.result off (r0 + 2) (4 + l) l p known.p.result hp lt
           (inv.6 l lt)
-          (known.splat_f64x4-a2.ensures.value l lt ∙ ha2_val)
+          (splat_lane_eq 4 known.element-a-3.value known.splat-a2.result l known.splat-a2.ensures.value lt ∙ ha2_val)
           (known.load_f64x4-b_hi.ensures.value l lt ∙ ap (lane_f64 b) (omega only known.b_off.is))
-          (known.fma_f64x4-c2_hi.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-c2_hi.ensures.value l lt)
     , λ l lt.
-        gemm_fma_lane_step a b known.gemm_panel_k.c3_lo known.fma_f64x4-c3_lo.result known.splat_f64x4-a3.result known.load_f64x4-b_lo.result off (r0 + 3) l l p known.p.result hp lt
+        gemm_fma_lane_step a b known.gemm_panel_k.c3_lo known.fir_mac_fma_f64x4-c3_lo.result known.splat-a3.result known.load_f64x4-b_lo.result off (r0 + 3) l l p known.p.result hp lt
           (inv.7 l lt)
-          (known.splat_f64x4-a3.ensures.value l lt ∙ ha3_val)
+          (splat_lane_eq 4 known.element-a-4.value known.splat-a3.result l known.splat-a3.ensures.value lt ∙ ha3_val)
           (known.load_f64x4-b_lo.ensures.value l lt ∙ ap (lane_f64 b) (omega only known.b_off.is))
-          (known.fma_f64x4-c3_lo.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-c3_lo.ensures.value l lt)
     , λ l lt.
-        gemm_fma_lane_step a b known.gemm_panel_k.c3_hi known.fma_f64x4-c3_hi.result known.splat_f64x4-a3.result known.load_f64x4-b_hi.result off (r0 + 3) (4 + l) l p known.p.result hp lt
+        gemm_fma_lane_step a b known.gemm_panel_k.c3_hi known.fir_mac_fma_f64x4-c3_hi.result known.splat-a3.result known.load_f64x4-b_hi.result off (r0 + 3) (4 + l) l p known.p.result hp lt
           (inv.8 l lt)
-          (known.splat_f64x4-a3.ensures.value l lt ∙ ha3_val)
+          (splat_lane_eq 4 known.element-a-4.value known.splat-a3.result l known.splat-a3.ensures.value lt ∙ ha3_val)
           (known.load_f64x4-b_hi.ensures.value l lt ∙ ap (lane_f64 b) (omega only known.b_off.is))
-          (known.fma_f64x4-c3_hi.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-c3_hi.ensures.value l lt)
     )
 
-pub gemm_panel_4x8_opt-returns-clause-written {𝓁} : needs.gemm_panel_4x8_opt-returns-clause-written-goal {𝓁}
-gemm_panel_4x8_opt-returns-clause-written known dr col hdr hcol =
+pub gemm_panel_4x8_acc-returns {𝓁} : needs.gemm_panel_4x8_acc-returns-goal {𝓁}
+gemm_panel_4x8_acc-returns known =
     let inv = known.gemm_panel_k.invariant in
     let hp8 : known.gemm_panel_k.p ≡ 8 = omega only (inv.0, known.gemm_panel_k-test.is) in
+    let a = known.args.a.now in
+    let b = known.args.b.now in
     let off = known.args.off in
     let r0 = known.args.r0 in
-    let row = r0 + dr in
-    let idx = off + row * 8 + col in
-    let hdec = gemm_idx_decompose off row col known.requires.0 (omega only (hdr, known.requires.4)) hcol in
-    let csplit : (col < 4) ⊎ (4 ≤ col) = omega in
-    let drsplit : (dr ≡ 0) ⊎ (dr ≡ 1) ⊎ (dr ≡ 2) ⊎ (dr ≡ 3) = omega in
-    elim drsplit [
-      | inl e0 ↦
-          let ho4 = known.store_gemm_row_opt-4.ensures.outside idx (inl (omega only (e0, hcol, known.a_row3.is))) in
-          let ho3 = known.store_gemm_row_opt-3.ensures.outside idx (inl (omega only (e0, hcol, known.a_row2.is))) in
-          let ho2 = known.store_gemm_row_opt-2.ensures.outside idx (inl (omega only (e0, hcol, known.a_row1.is))) in
-          elim csplit [
-            | inl clt ↦
-                let hw = known.store_gemm_row_opt.ensures.written_lo col clt in
-                let hd = inv.1 col clt in
-                grind (known.end-c, ho4, ho3, ho2, hw, hd, hp8, e0, known.a_row0.is, hdec.0, hdec.1, hdec.2)
-            | inr cge ↦
-                let l = col - 4 in
-                let hw = known.store_gemm_row_opt.ensures.written_hi l omega in
-                let hd = inv.2 l omega in
-                let hcl : 4 + l ≡ col = omega in
-                grind (known.end-c, ho4, ho3, ho2, hw, hd, hp8, e0, hcl, known.a_row0.is, hdec.0, hdec.1, hdec.2)
-          ]
-      | inr r1 ↦ elim r1 [
-          | inl e1 ↦
-              let ho4 = known.store_gemm_row_opt-4.ensures.outside idx (inl (omega only (e1, hcol, known.a_row3.is))) in
-              let ho3 = known.store_gemm_row_opt-3.ensures.outside idx (inl (omega only (e1, hcol, known.a_row2.is))) in
-              let hb1 = known.store_gemm_row_opt.ensures.outside idx (inr (omega only (e1, hcol, known.a_row0.is))) in
-              elim csplit [
-                | inl clt ↦
-                    let hw = known.store_gemm_row_opt-2.ensures.written_lo col clt in
-                    let hd = inv.3 col clt in
-                    grind (known.end-c, ho4, ho3, hb1, hw, hd, hp8, e1, known.a_row1.is, hdec.0, hdec.1, hdec.2)
-                | inr cge ↦
-                    let l = col - 4 in
-                    let hw = known.store_gemm_row_opt-2.ensures.written_hi l omega in
-                    let hd = inv.4 l omega in
-                    let hcl : 4 + l ≡ col = omega in
-                    grind (known.end-c, ho4, ho3, hb1, hw, hd, hp8, e1, hcl, known.a_row1.is, hdec.0, hdec.1, hdec.2)
-              ]
-          | inr r2 ↦ elim r2 [
-              | inl e2 ↦
-                  let ho4 = known.store_gemm_row_opt-4.ensures.outside idx (inl (omega only (e2, hcol, known.a_row3.is))) in
-                  let hb2 = known.store_gemm_row_opt-2.ensures.outside idx (inr (omega only (e2, hcol, known.a_row1.is))) in
-                  let hb1 = known.store_gemm_row_opt.ensures.outside idx (inr (omega only (e2, hcol, known.a_row0.is))) in
-                  elim csplit [
-                    | inl clt ↦
-                        let hw = known.store_gemm_row_opt-3.ensures.written_lo col clt in
-                        let hd = inv.5 col clt in
-                        grind (known.end-c, ho4, hb2, hb1, hw, hd, hp8, e2, known.a_row2.is, hdec.0, hdec.1, hdec.2)
-                    | inr cge ↦
-                        let l = col - 4 in
-                        let hw = known.store_gemm_row_opt-3.ensures.written_hi l omega in
-                        let hd = inv.6 l omega in
-                        let hcl : 4 + l ≡ col = omega in
-                        grind (known.end-c, ho4, hb2, hb1, hw, hd, hp8, e2, hcl, known.a_row2.is, hdec.0, hdec.1, hdec.2)
-                  ]
-              | inr e3 ↦
-                  let hb3 = known.store_gemm_row_opt-3.ensures.outside idx (inr (omega only (e3, hcol, known.a_row2.is))) in
-                  let hb2 = known.store_gemm_row_opt-2.ensures.outside idx (inr (omega only (e3, hcol, known.a_row1.is))) in
-                  let hb1 = known.store_gemm_row_opt.ensures.outside idx (inr (omega only (e3, hcol, known.a_row0.is))) in
-                  elim csplit [
-                    | inl clt ↦
-                        let hw = known.store_gemm_row_opt-4.ensures.written_lo col clt in
-                        let hd = inv.7 col clt in
-                        grind (known.end-c, hb3, hb2, hb1, hw, hd, hp8, e3, known.a_row3.is, hdec.0, hdec.1, hdec.2)
-                    | inr cge ↦
-                        let l = col - 4 in
-                        let hw = known.store_gemm_row_opt-4.ensures.written_hi l omega in
-                        let hd = inv.8 l omega in
-                        let hcl : 4 + l ≡ col = omega in
-                        grind (known.end-c, hb3, hb2, hb1, hw, hd, hp8, e3, hcl, known.a_row3.is, hdec.0, hdec.1, hdec.2)
-                  ]
-            ]
-        ]
-    ]
-
-pub batched_gemm_8x8_f64_opt-gemm_opt_batch-preserved {𝓁} : needs.batched_gemm_8x8_f64_opt-gemm_opt_batch-preserved-goal {𝓁}
-batched_gemm_8x8_f64_opt-gemm_opt_batch-preserved known =
-    let inv = known.gemm_opt_batch.invariant in
-    let off = known.gemm_opt_batch.off in
-    ( omega only (inv.0, inv.1, known.gemm_opt_batch-test.is, known.requires.2, known.len-total.ensures.value, known.off.is)
-    , omega only (inv.1, known.off.is)
-    , omega only (known.gemm_panel_4x8_opt.ensures.len, known.gemm_panel_4x8_opt-2.ensures.len, inv.2)
-    , λ k hlt.
-        let sp : (k < off) ⊎ (off ≤ k) = omega in
-        elim sp [
-          | inl lt ↦
-              let h2 = known.gemm_panel_4x8_opt-2.ensures.outside k (inl omega) in
-              let h1 = known.gemm_panel_4x8_opt.ensures.outside k (inl omega) in
-              let hp = inv.3 k lt in
-              grind_qf only (h2, h1, hp)
-          | inr ge ↦
-              let sp2 : (k < off + 32) ⊎ (off + 32 ≤ k) = omega in
-              elim sp2 [
-                | inl lt32 ↦
-                    let dr = (k - off) / 8 in
-                    let col = (k - off) % 8 in
-                    let hkeq : off + (0 + dr) * 8 + col ≡ k = omega in
-                    let ho2 = known.gemm_panel_4x8_opt-2.ensures.outside k (inl omega) in
-                    let hw1 = known.gemm_panel_4x8_opt.ensures.written dr col omega omega in
-                    let hsuf = inv.4 k ge (omega only (hlt, known.off.is, inv.0, inv.1, known.gemm_opt_batch-test.is, known.requires.2, known.len-total.ensures.value)) in
-                    grind (hkeq, ho2, hw1, hsuf)
-                | inr ge32 ↦
-                    let dr = (k - (off + 32)) / 8 in
-                    let col = (k - (off + 32)) % 8 in
-                    let hkeq : off + (4 + dr) * 8 + col ≡ k = omega in
-                    let hw2 = known.gemm_panel_4x8_opt-2.ensures.written dr col omega omega in
-                    let ho1 = known.gemm_panel_4x8_opt.ensures.outside k (inr omega) in
-                    let hsuf = inv.4 k ge (omega only (hlt, known.off.is, inv.0, inv.1, known.gemm_opt_batch-test.is, known.requires.2, known.len-total.ensures.value)) in
-                    grind (hkeq, hw2, ho1, hsuf)
-              ]
-        ]
-    , λ k hge hkn.
-        let h2 = known.gemm_panel_4x8_opt-2.ensures.outside k (inr (omega only (hge, known.off.is))) in
-        let h1 = known.gemm_panel_4x8_opt.ensures.outside k (inr (omega only (hge, known.off.is))) in
-        let hs = inv.4 k (omega only (hge, known.off.is)) hkn in
-        h2 ∙ h1 ∙ hs
+    ( λ l lt. inv.1 l lt ∙ ap (gemm_dot_fma a b off r0 l) hp8
+    , λ l lt. inv.2 l lt ∙ ap (gemm_dot_fma a b off r0 (4 + l)) hp8
+    , λ l lt. inv.3 l lt ∙ ap (gemm_dot_fma a b off (r0 + 1) l) hp8
+    , λ l lt. inv.4 l lt ∙ ap (gemm_dot_fma a b off (r0 + 1) (4 + l)) hp8
+    , λ l lt. inv.5 l lt ∙ ap (gemm_dot_fma a b off (r0 + 2) l) hp8
+    , λ l lt. inv.6 l lt ∙ ap (gemm_dot_fma a b off (r0 + 2) (4 + l)) hp8
+    , λ l lt. inv.7 l lt ∙ ap (gemm_dot_fma a b off (r0 + 3) l) hp8
+    , λ l lt. inv.8 l lt ∙ ap (gemm_dot_fma a b off (r0 + 3) (4 + l)) hp8
     )
 
+pub store_gemm_row_bz-returns-clause-written_lo {𝓁} : needs.store_gemm_row_bz-returns-clause-written_lo-goal {𝓁}
+store_gemm_row_bz-returns-clause-written_lo known l lt =
+    let hmul = simd_mul64 known.args.va known.args.lo known.mul.result l known.mul.ensures.value
+        (omega only (lt, known.ranges.va-length)) (omega only (lt, known.ranges.lo-length)) in
+    let hst = ap (λ ys. lane_f64 ys (known.args.row_off + l)) known.end-c
+        ∙ known.store_f64x4-2.ensures.before (known.args.row_off + l) omega
+        ∙ known.store_f64x4.ensures.inside l lt in
+    grind only (hst, hmul, known.requires.1, known.requires.2 l lt, canon)
+
+pub store_gemm_row_bz-returns-clause-written_hi {𝓁} : needs.store_gemm_row_bz-returns-clause-written_hi-goal {𝓁}
+store_gemm_row_bz-returns-clause-written_hi known l lt =
+    let hmul = simd_mul64 known.args.va known.args.hi known.mul-2.result l known.mul-2.ensures.value
+        (omega only (lt, known.ranges.va-length)) (omega only (lt, known.ranges.hi-length)) in
+    let hst = ap (λ ys. lane_f64 ys (known.args.row_off + 4 + l)) known.end-c
+        ∙ known.store_f64x4-2.ensures.inside l lt in
+    grind only (hst, hmul, known.requires.1, known.requires.2 l lt, canon)
+
+pub store_gemm_row_bg-returns-clause-written_lo {𝓁} : needs.store_gemm_row_bg-returns-clause-written_lo-goal {𝓁}
+store_gemm_row_bg-returns-clause-written_lo known l lt =
+    let hld = known.load_f64x4-old_lo.ensures.value l lt in
+    let hmul = simd_mul64 known.load_f64x4-old_lo.result known.args.vb known.mul.result l known.mul.ensures.value
+        (omega only (lt, known.load_f64x4-old_lo.range-length)) (omega only (lt, known.ranges.vb-length)) in
+    let hfma = known.fir_mac_fma_f64x4-out_lo.ensures.value l lt in
+    let hst = ap (λ ys. lane_f64 ys (known.args.row_off + l)) known.end-c
+        ∙ known.store_f64x4-2.ensures.before (known.args.row_off + l) omega
+        ∙ known.store_f64x4.ensures.inside l lt in
+    grind only (hst, hfma, hmul, hld, known.requires.1, known.requires.2 l lt, known.requires.3 l lt, canon)
+
+pub store_gemm_row_bg-returns-clause-written_hi {𝓁} : needs.store_gemm_row_bg-returns-clause-written_hi-goal {𝓁}
+store_gemm_row_bg-returns-clause-written_hi known l lt =
+    let hld = known.load_f64x4-old_hi.ensures.value l lt in
+    let hmul = simd_mul64 known.load_f64x4-old_hi.result known.args.vb known.mul-2.result l known.mul-2.ensures.value
+        (omega only (lt, known.load_f64x4-old_hi.range-length)) (omega only (lt, known.ranges.vb-length)) in
+    let hfma = known.fir_mac_fma_f64x4-out_hi.ensures.value l lt in
+    let hst = ap (λ ys. lane_f64 ys (known.args.row_off + 4 + l)) known.end-c
+        ∙ known.store_f64x4-2.ensures.inside l lt in
+    grind only (hst, hfma, hmul, hld, known.requires.1, known.requires.2 l lt, known.requires.3 l lt, canon)
+
+gemm_panel_row_elem :
+    (alpha beta : Float) (a b c_before c_after c_orig lo hi : List Float)
+    (off row row_off col : ℕ)
+    → off % 64 ≡ 0 → row < 8 → col < 8 → row_off ≡ off + row * 8
+    → lane_f64 c_before (off + row * 8 + col) ≡ lane_f64 c_orig (off + row * 8 + col)
+    → ((l : ℕ) → l < 4 → clane_f64 lo l ≡ gemm_dot_fma a b off row l 8)
+    → ((l : ℕ) → l < 4 → clane_f64 hi l ≡ gemm_dot_fma a b off row (4 + l) 8)
+    → ((l : ℕ) → l < 4 → clane_f64 c_after (row_off + l) ≡ gemm_scale_fma64 alpha beta (lane_f64 c_before (row_off + l)) (lane_f64 lo l))
+    → ((l : ℕ) → l < 4 → clane_f64 c_after (row_off + 4 + l) ≡ gemm_scale_fma64 alpha beta (lane_f64 c_before (row_off + 4 + l)) (lane_f64 hi l))
+    → clane_f64 c_after (off + row * 8 + col) ≡ gemm_elem_fma alpha beta a b c_orig (off + row * 8 + col)
+gemm_panel_row_elem alpha beta a b c_before c_after c_orig lo hi off row row_off col
+    hoff hrow hcol hroff hcb hlo hhi hwlo hwhi =
+    let hdec = gemm_idx_decompose off row col hoff hrow hcol in
+    let sp : (col < 4) ⊎ (4 ≤ col) = omega in
+    elim sp [
+      | inl clt ↦
+          let heq : row_off + col ≡ off + row * 8 + col = omega only hroff in
+          grind only (heq, hdec.0, hdec.1, hdec.2, hcb, hlo col clt, hwlo col clt, canon)
+      | inr cge ↦
+          let l = col - 4 in
+          let l_lt : l < 4 = omega only (cge, hcol) in
+          let heq : row_off + 4 + l ≡ off + row * 8 + col = omega only (hroff, cge) in
+          let h4l : 4 + l ≡ col = omega only cge in
+          grind only (heq, h4l, hdec.0, hdec.1, hdec.2, hcb, hhi l l_lt, hwhi l l_lt, canon)
+    ]
+
+gemm_panel_4x8_written_helper :
+    (alpha beta : Float) (a b c0 c1 c2 c3 c4 c_end lo0 hi0 lo1 hi1 lo2 hi2 lo3 hi3 : List Float)
+    (off r0 ar0 ar1 ar2 ar3 : ℕ)
+    → off % 64 ≡ 0 → r0 + 4 ≤ 8
+    → ar0 ≡ off + r0 * 8 → ar1 ≡ off + (r0 + 1) * 8 → ar2 ≡ off + (r0 + 2) * 8 → ar3 ≡ off + (r0 + 3) * 8
+    → c_end ≡ c4
+    → ((l : ℕ) → l < 4 → clane_f64 lo0 l ≡ gemm_dot_fma a b off r0 l 8)
+    → ((l : ℕ) → l < 4 → clane_f64 hi0 l ≡ gemm_dot_fma a b off r0 (4 + l) 8)
+    → ((l : ℕ) → l < 4 → clane_f64 lo1 l ≡ gemm_dot_fma a b off (r0 + 1) l 8)
+    → ((l : ℕ) → l < 4 → clane_f64 hi1 l ≡ gemm_dot_fma a b off (r0 + 1) (4 + l) 8)
+    → ((l : ℕ) → l < 4 → clane_f64 lo2 l ≡ gemm_dot_fma a b off (r0 + 2) l 8)
+    → ((l : ℕ) → l < 4 → clane_f64 hi2 l ≡ gemm_dot_fma a b off (r0 + 2) (4 + l) 8)
+    → ((l : ℕ) → l < 4 → clane_f64 lo3 l ≡ gemm_dot_fma a b off (r0 + 3) l 8)
+    → ((l : ℕ) → l < 4 → clane_f64 hi3 l ≡ gemm_dot_fma a b off (r0 + 3) (4 + l) 8)
+    → ((l : ℕ) → l < 4 → clane_f64 c1 (ar0 + l) ≡ gemm_scale_fma64 alpha beta (lane_f64 c0 (ar0 + l)) (lane_f64 lo0 l))
+    → ((l : ℕ) → l < 4 → clane_f64 c1 (ar0 + 4 + l) ≡ gemm_scale_fma64 alpha beta (lane_f64 c0 (ar0 + 4 + l)) (lane_f64 hi0 l))
+    → ((k : ℕ) → (k < ar0) ⊎ (ar0 + 8 ≤ k) → lane_f64 c1 k ≡ lane_f64 c0 k)
+    → ((l : ℕ) → l < 4 → clane_f64 c2 (ar1 + l) ≡ gemm_scale_fma64 alpha beta (lane_f64 c1 (ar1 + l)) (lane_f64 lo1 l))
+    → ((l : ℕ) → l < 4 → clane_f64 c2 (ar1 + 4 + l) ≡ gemm_scale_fma64 alpha beta (lane_f64 c1 (ar1 + 4 + l)) (lane_f64 hi1 l))
+    → ((k : ℕ) → (k < ar1) ⊎ (ar1 + 8 ≤ k) → lane_f64 c2 k ≡ lane_f64 c1 k)
+    → ((l : ℕ) → l < 4 → clane_f64 c3 (ar2 + l) ≡ gemm_scale_fma64 alpha beta (lane_f64 c2 (ar2 + l)) (lane_f64 lo2 l))
+    → ((l : ℕ) → l < 4 → clane_f64 c3 (ar2 + 4 + l) ≡ gemm_scale_fma64 alpha beta (lane_f64 c2 (ar2 + 4 + l)) (lane_f64 hi2 l))
+    → ((k : ℕ) → (k < ar2) ⊎ (ar2 + 8 ≤ k) → lane_f64 c3 k ≡ lane_f64 c2 k)
+    → ((l : ℕ) → l < 4 → clane_f64 c4 (ar3 + l) ≡ gemm_scale_fma64 alpha beta (lane_f64 c3 (ar3 + l)) (lane_f64 lo3 l))
+    → ((l : ℕ) → l < 4 → clane_f64 c4 (ar3 + 4 + l) ≡ gemm_scale_fma64 alpha beta (lane_f64 c3 (ar3 + 4 + l)) (lane_f64 hi3 l))
+    → ((k : ℕ) → (k < ar3) ⊎ (ar3 + 8 ≤ k) → lane_f64 c4 k ≡ lane_f64 c3 k)
+    → (dr col : ℕ) → dr < 4 → col < 8
+    → clane_f64 c_end (off + (r0 + dr) * 8 + col) ≡ gemm_elem_fma alpha beta a b c0 (off + (r0 + dr) * 8 + col)
+gemm_panel_4x8_written_helper alpha beta a b c0 c1 c2 c3 c4 c_end lo0 hi0 lo1 hi1 lo2 hi2 lo3 hi3
+    off r0 ar0 ar1 ar2 ar3 hoff hr0 har0 har1 har2 har3 hend
+    hlo0 hhi0 hlo1 hhi1 hlo2 hhi2 hlo3 hhi3
+    hw0l hw0h ho1 hw1l hw1h ho2 hw2l hw2h ho3 hw3l hw3h ho4
+    dr col hdr hcol =
+    let idx = off + (r0 + dr) * 8 + col in
+    let sp0 : (dr ≡ 0) ⊎ (dr ≡ 1) ⊎ (dr ≡ 2) ⊎ (dr ≡ 3) = omega only hdr in
+    elim sp0 [
+      | inl d0 ↦
+          let heq : off + (r0 + dr) * 8 + col ≡ off + r0 * 8 + col = omega only d0 in
+          let hl : lane_f64 c_end idx ≡ lane_f64 c1 idx =
+              ap (λ ys. lane_f64 ys idx) hend
+              ∙ ho4 idx (inl (omega only (d0, hcol, har3)))
+              ∙ ho3 idx (inl (omega only (d0, hcol, har2)))
+              ∙ ho2 idx (inl (omega only (d0, hcol, har1))) in
+          ap canonicalize hl
+          ∙ ap (clane_f64 c1) heq
+          ∙ gemm_panel_row_elem alpha beta a b c0 c1 c0 lo0 hi0 off r0 ar0 col
+              hoff (omega only hr0) hcol har0 refl hlo0 hhi0 hw0l hw0h
+          ∙ ap (gemm_elem_fma alpha beta a b c0) (sym heq)
+      | inr sp1 ↦
+          elim sp1 [
+            | inl d1 ↦
+                let heq : off + (r0 + dr) * 8 + col ≡ off + (r0 + 1) * 8 + col = omega only d1 in
+                let hl : lane_f64 c_end idx ≡ lane_f64 c2 idx =
+                    ap (λ ys. lane_f64 ys idx) hend
+                    ∙ ho4 idx (inl (omega only (d1, hcol, har3)))
+                    ∙ ho3 idx (inl (omega only (d1, hcol, har2))) in
+                let hcb : lane_f64 c1 (off + (r0 + 1) * 8 + col) ≡ lane_f64 c0 (off + (r0 + 1) * 8 + col) =
+                    ho1 (off + (r0 + 1) * 8 + col) (inr (omega only har0)) in
+                ap canonicalize hl
+                ∙ ap (clane_f64 c2) heq
+                ∙ gemm_panel_row_elem alpha beta a b c1 c2 c0 lo1 hi1 off (r0 + 1) ar1 col
+                    hoff (omega only hr0) hcol har1 hcb hlo1 hhi1 hw1l hw1h
+                ∙ ap (gemm_elem_fma alpha beta a b c0) (sym heq)
+            | inr sp2 ↦
+                elim sp2 [
+                  | inl d2 ↦
+                      let heq : off + (r0 + dr) * 8 + col ≡ off + (r0 + 2) * 8 + col = omega only d2 in
+                      let hl : lane_f64 c_end idx ≡ lane_f64 c3 idx =
+                          ap (λ ys. lane_f64 ys idx) hend
+                          ∙ ho4 idx (inl (omega only (d2, hcol, har3))) in
+                      let hcb : lane_f64 c2 (off + (r0 + 2) * 8 + col) ≡ lane_f64 c0 (off + (r0 + 2) * 8 + col) =
+                          ho2 (off + (r0 + 2) * 8 + col) (inr (omega only har1))
+                          ∙ ho1 (off + (r0 + 2) * 8 + col) (inr (omega only har0)) in
+                      ap canonicalize hl
+                      ∙ ap (clane_f64 c3) heq
+                      ∙ gemm_panel_row_elem alpha beta a b c2 c3 c0 lo2 hi2 off (r0 + 2) ar2 col
+                          hoff (omega only hr0) hcol har2 hcb hlo2 hhi2 hw2l hw2h
+                      ∙ ap (gemm_elem_fma alpha beta a b c0) (sym heq)
+                  | inr d3 ↦
+                      let heq : off + (r0 + dr) * 8 + col ≡ off + (r0 + 3) * 8 + col = omega only d3 in
+                      let hl : lane_f64 c_end idx ≡ lane_f64 c4 idx = ap (λ ys. lane_f64 ys idx) hend in
+                      let hcb : lane_f64 c3 (off + (r0 + 3) * 8 + col) ≡ lane_f64 c0 (off + (r0 + 3) * 8 + col) =
+                          ho3 (off + (r0 + 3) * 8 + col) (inr (omega only har2))
+                          ∙ ho2 (off + (r0 + 3) * 8 + col) (inr (omega only har1))
+                          ∙ ho1 (off + (r0 + 3) * 8 + col) (inr (omega only har0)) in
+                      ap canonicalize hl
+                      ∙ ap (clane_f64 c4) heq
+                      ∙ gemm_panel_row_elem alpha beta a b c3 c4 c0 lo3 hi3 off (r0 + 3) ar3 col
+                          hoff (omega only hr0) hcol har3 hcb hlo3 hhi3 hw3l hw3h
+                      ∙ ap (gemm_elem_fma alpha beta a b c0) (sym heq)
+                ]
+          ]
+    ]
+
+pub gemm_panel_4x8_bz-returns-clause-written {𝓁} : needs.gemm_panel_4x8_bz-returns-clause-written-goal {𝓁}
+gemm_panel_4x8_bz-returns-clause-written known =
+    let acc = known.gemm_panel_4x8_acc-c0_lo.result in
+    let hacc = known.gemm_panel_4x8_acc-c0_lo.ensures.value in
+    gemm_panel_4x8_written_helper
+      known.args.alpha known.args.beta known.args.a.now known.args.b.now
+      known.args.c.old known.borrow-store_gemm_row_bz.new known.borrow-store_gemm_row_bz-2.new
+      known.borrow-store_gemm_row_bz-3.new known.borrow-store_gemm_row_bz-4.new known.args.c.new
+      acc.0 acc.1 acc.2 acc.3 acc.4 acc.5 acc.6 acc.7
+      known.args.off known.args.r0 known.a_row0.result known.a_row1.result known.a_row2.result known.a_row3.result
+      known.requires.0 known.requires.4
+      known.a_row0.is known.a_row1.is known.a_row2.is known.a_row3.is known.end-c
+      hacc.0 hacc.1 hacc.2 hacc.3 hacc.4 hacc.5 hacc.6 hacc.7
+      known.store_gemm_row_bz.ensures.written_lo known.store_gemm_row_bz.ensures.written_hi known.store_gemm_row_bz.ensures.outside
+      known.store_gemm_row_bz-2.ensures.written_lo known.store_gemm_row_bz-2.ensures.written_hi known.store_gemm_row_bz-2.ensures.outside
+      known.store_gemm_row_bz-3.ensures.written_lo known.store_gemm_row_bz-3.ensures.written_hi known.store_gemm_row_bz-3.ensures.outside
+      known.store_gemm_row_bz-4.ensures.written_lo known.store_gemm_row_bz-4.ensures.written_hi known.store_gemm_row_bz-4.ensures.outside
+
+pub gemm_panel_4x8_bg-returns-clause-written {𝓁} : needs.gemm_panel_4x8_bg-returns-clause-written-goal {𝓁}
+gemm_panel_4x8_bg-returns-clause-written known =
+    let acc = known.gemm_panel_4x8_acc-c0_lo.result in
+    let hacc = known.gemm_panel_4x8_acc-c0_lo.ensures.value in
+    gemm_panel_4x8_written_helper
+      known.args.alpha known.args.beta known.args.a.now known.args.b.now
+      known.args.c.old known.borrow-store_gemm_row_bg.new known.borrow-store_gemm_row_bg-2.new
+      known.borrow-store_gemm_row_bg-3.new known.borrow-store_gemm_row_bg-4.new known.args.c.new
+      acc.0 acc.1 acc.2 acc.3 acc.4 acc.5 acc.6 acc.7
+      known.args.off known.args.r0 known.a_row0.result known.a_row1.result known.a_row2.result known.a_row3.result
+      known.requires.0 known.requires.4
+      known.a_row0.is known.a_row1.is known.a_row2.is known.a_row3.is known.end-c
+      hacc.0 hacc.1 hacc.2 hacc.3 hacc.4 hacc.5 hacc.6 hacc.7
+      known.store_gemm_row_bg.ensures.written_lo known.store_gemm_row_bg.ensures.written_hi known.store_gemm_row_bg.ensures.outside
+      known.store_gemm_row_bg-2.ensures.written_lo known.store_gemm_row_bg-2.ensures.written_hi known.store_gemm_row_bg-2.ensures.outside
+      known.store_gemm_row_bg-3.ensures.written_lo known.store_gemm_row_bg-3.ensures.written_hi known.store_gemm_row_bg-3.ensures.outside
+      known.store_gemm_row_bg-4.ensures.written_lo known.store_gemm_row_bg-4.ensures.written_hi known.store_gemm_row_bg-4.ensures.outside
+
+gemm_opt_batch_step :
+    (alpha beta : Float) (a b c_orig c_cur c_mid c_end : List Float) (off off_next total : ℕ)
+    → total % 64 ≡ 0 → off < total → off % 64 ≡ 0 → off_next ≡ off + 64
+    → length c_cur ≡ total → length c_mid ≡ length c_cur → length c_end ≡ length c_mid
+    → ((k : ℕ) → k < off → clane_f64 c_cur k ≡ gemm_elem_fma alpha beta a b c_orig k)
+    → ((k : ℕ) → off ≤ k → k < total → lane_f64 c_cur k ≡ lane_f64 c_orig k)
+    → ((dr col : ℕ) → dr < 4 → col < 8 → clane_f64 c_mid (off + (0 + dr) * 8 + col) ≡ gemm_elem_fma alpha beta a b c_cur (off + (0 + dr) * 8 + col))
+    → ((k : ℕ) → (k < off + 0 * 8) ⊎ (off + (0 + 4) * 8 ≤ k) → lane_f64 c_mid k ≡ lane_f64 c_cur k)
+    → ((dr col : ℕ) → dr < 4 → col < 8 → clane_f64 c_end (off + (4 + dr) * 8 + col) ≡ gemm_elem_fma alpha beta a b c_mid (off + (4 + dr) * 8 + col))
+    → ((k : ℕ) → (k < off + 4 * 8) ⊎ (off + (4 + 4) * 8 ≤ k) → lane_f64 c_end k ≡ lane_f64 c_mid k)
+    → (off_next ≤ total)
+      × (off_next % 64 ≡ 0)
+      × (length c_end ≡ total)
+      × ((k : ℕ) → k < off_next → clane_f64 c_end k ≡ gemm_elem_fma alpha beta a b c_orig k)
+      × ((k : ℕ) → off_next ≤ k → k < total → lane_f64 c_end k ≡ lane_f64 c_orig k)
+gemm_opt_batch_step alpha beta a b c_orig c_cur c_mid c_end off off_next total
+    htot hlt hmod hnext hlen hlen1 hlen2 hprev hsuf hw0 ho0 hw1 ho1 =
+    ( omega
+    , omega
+    , omega
+    , λ k hk.
+        let sp : (k < off) ⊎ ((off ≤ k) × (k < off + 32)) ⊎ (off + 32 ≤ k) = omega in
+        elim sp [
+          | inl lt ↦
+              let h1 = ho1 k (inl omega) ∙ ho0 k (inl omega) in
+              ap canonicalize h1 ∙ hprev k lt
+          | inr sp2 ↦
+              elim sp2 [
+                | inl mid ↦
+                    let dr = (k - off) / 8 in
+                    let col = (k - off) % 8 in
+                    let heq : off + (0 + dr) * 8 + col ≡ k = omega only mid in
+                    let h1 = ho1 k (inl (omega only mid)) in
+                    let hcur = hsuf k mid.0 (omega only (mid.1, hlt, hmod, htot)) in
+                    let hwr = hw0 dr col (omega only mid) (omega only mid) in
+                    let hdec = gemm_idx_decompose off dr col hmod (omega only mid) (omega only mid) in
+                    grind only (heq, h1, hcur, hwr, hdec.0, hdec.1, hdec.2)
+                | inr hi ↦
+                    let dr = (k - (off + 32)) / 8 in
+                    let col = (k - (off + 32)) % 8 in
+                    let heq : off + (4 + dr) * 8 + col ≡ k = omega only (hi, hk, hnext) in
+                    let hmid = ho0 k (inr (omega only hi)) ∙ hsuf k (omega only hi) (omega only (hk, hnext, hlt, hmod, htot)) in
+                    let hwr = hw1 dr col (omega only (hi, hk, hnext)) (omega only (hi, hk, hnext)) in
+                    let hdec = gemm_idx_decompose off (4 + dr) col hmod (omega only (hi, hk, hnext)) (omega only (hi, hk, hnext)) in
+                    grind only (heq, hmid, hwr, hdec.0, hdec.1, hdec.2)
+              ]
+        ]
+    , λ k hge hkt.
+        ho1 k (inr (omega only (hge, hnext)))
+        ∙ ho0 k (inr (omega only (hge, hnext)))
+        ∙ hsuf k (omega only (hge, hnext)) hkt
+    )
+
+pub batched_gemm_8x8_f64_opt-gemm_opt_batch_z-preserved {𝓁} : needs.batched_gemm_8x8_f64_opt-gemm_opt_batch_z-preserved-goal {𝓁}
+batched_gemm_8x8_f64_opt-gemm_opt_batch_z-preserved known =
+    let inv = known.gemm_opt_batch_z.invariant in
+    gemm_opt_batch_step known.args.alpha known.args.beta known.args.a.now known.args.b.now
+      known.args.c.old known.gemm_opt_batch_z.c known.borrow-gemm_panel_4x8_bz.new known.borrow-gemm_panel_4x8_bz-then-beta-eq0.new
+      known.gemm_opt_batch_z.off known.off.result known.len-total.result
+      (omega only (known.requires.2, known.len-total.ensures.value))
+      known.gemm_opt_batch_z-test.is inv.1 known.off.is
+      inv.2 known.borrow-gemm_panel_4x8_bz.length known.borrow-gemm_panel_4x8_bz-then-beta-eq0.length
+      inv.3 inv.4
+      known.gemm_panel_4x8_bz.ensures.written known.gemm_panel_4x8_bz.ensures.outside
+      known.gemm_panel_4x8_bz-then-beta-eq0.ensures.written known.gemm_panel_4x8_bz-then-beta-eq0.ensures.outside
+
+pub batched_gemm_8x8_f64_opt-gemm_opt_batch_g-preserved {𝓁} : needs.batched_gemm_8x8_f64_opt-gemm_opt_batch_g-preserved-goal {𝓁}
+batched_gemm_8x8_f64_opt-gemm_opt_batch_g-preserved known =
+    let inv = known.gemm_opt_batch_g.invariant in
+    gemm_opt_batch_step known.args.alpha known.args.beta known.args.a.now known.args.b.now
+      known.args.c.old known.gemm_opt_batch_g.c known.borrow-gemm_panel_4x8_bg.new known.borrow-gemm_panel_4x8_bg-else-beta-eq0.new
+      known.gemm_opt_batch_g.off known.off.result known.len-total.result
+      (omega only (known.requires.2, known.len-total.ensures.value))
+      known.gemm_opt_batch_g-test.is inv.1 known.off.is
+      inv.2 known.borrow-gemm_panel_4x8_bg.length known.borrow-gemm_panel_4x8_bg-else-beta-eq0.length
+      inv.3 inv.4
+      known.gemm_panel_4x8_bg.ensures.written known.gemm_panel_4x8_bg.ensures.outside
+      known.gemm_panel_4x8_bg-else-beta-eq0.ensures.written known.gemm_panel_4x8_bg-else-beta-eq0.ensures.outside
+
 -- ============================================================================
--- 3. BLAS1 f64 dot product proofs (`blas_dot_f64_opt`)
+-- 3. BLAS1 f64 dot & nrm2 proofs
 -- ============================================================================
 
 dot16_lane_step :
     (x y v_old v_new lx ly : List Float) (i i_next lane l : ℕ)
     → i % 16 ≡ 0 → i_next ≡ i + 16 → l < 4
-    → clane_f64 v_old l ≡ dot_lane16_fma x y lane (i / 16)
+    → clane_f64 v_old l ≡ kk_dot_lane16_fma x y lane (i / 16)
     → lane_f64 lx l ≡ lane_f64 x (i + lane)
     → lane_f64 ly l ≡ lane_f64 y (i + lane)
-    → clane_f64 v_new l ≡ kk_fma64 (lane_f64 lx l) (lane_f64 ly l) (lane_f64 v_old l)
-    → clane_f64 v_new l ≡ dot_lane16_fma x y lane (i_next / 16)
+    → clane_f64 v_new l ≡ mul_add binary64 (lane_f64 lx l) (lane_f64 ly l) (lane_f64 v_old l)
+    → clane_f64 v_new l ≡ kk_dot_lane16_fma x y lane (i_next / 16)
 dot16_lane_step x y v_old v_new lx ly i i_next lane l hmod hnext lt ho hx hy hf =
     let hdiv : i_next / 16 ≡ suc (i / 16) = omega only (hmod, hnext) in
     let hidx : (i / 16) * 16 + lane ≡ i + lane = omega only hmod in
@@ -683,29 +736,56 @@ blas_dot_f64_opt-dot_opt_vec16-preserved known =
     ( omega
     , omega
     , λ l lt.
-        dot16_lane_step x y known.dot_opt_vec16.v0 known.fma_f64x4-v0.result known.load_f64x4.result known.load_f64x4-2.result i0 known.i.result l l
+        dot16_lane_step x y known.dot_opt_vec16.v0 known.fir_mac_fma_f64x4-v0.result known.load_f64x4.result known.load_f64x4-2.result i0 known.i.result l l
           inv.1 known.i.is lt (inv.2 l lt)
           (known.load_f64x4.ensures.value l lt)
           (known.load_f64x4-2.ensures.value l lt)
-          (known.fma_f64x4-v0.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-v0.ensures.value l lt)
     , λ l lt.
-        dot16_lane_step x y known.dot_opt_vec16.v1 known.fma_f64x4-v1.result known.load_f64x4-3.result known.load_f64x4-4.result i0 known.i.result (4 + l) l
+        dot16_lane_step x y known.dot_opt_vec16.v1 known.fir_mac_fma_f64x4-v1.result known.load_f64x4-3.result known.load_f64x4-4.result i0 known.i.result (4 + l) l
           inv.1 known.i.is lt (inv.3 l lt)
           (known.load_f64x4-3.ensures.value l lt ∙ ap (lane_f64 x) omega)
           (known.load_f64x4-4.ensures.value l lt ∙ ap (lane_f64 y) omega)
-          (known.fma_f64x4-v1.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-v1.ensures.value l lt)
     , λ l lt.
-        dot16_lane_step x y known.dot_opt_vec16.v2 known.fma_f64x4-v2.result known.load_f64x4-5.result known.load_f64x4-6.result i0 known.i.result (8 + l) l
+        dot16_lane_step x y known.dot_opt_vec16.v2 known.fir_mac_fma_f64x4-v2.result known.load_f64x4-5.result known.load_f64x4-6.result i0 known.i.result (8 + l) l
           inv.1 known.i.is lt (inv.4 l lt)
           (known.load_f64x4-5.ensures.value l lt ∙ ap (lane_f64 x) omega)
           (known.load_f64x4-6.ensures.value l lt ∙ ap (lane_f64 y) omega)
-          (known.fma_f64x4-v2.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-v2.ensures.value l lt)
     , λ l lt.
-        dot16_lane_step x y known.dot_opt_vec16.v3 known.fma_f64x4-v3.result known.load_f64x4-7.result known.load_f64x4-8.result i0 known.i.result (12 + l) l
+        dot16_lane_step x y known.dot_opt_vec16.v3 known.fir_mac_fma_f64x4-v3.result known.load_f64x4-7.result known.load_f64x4-8.result i0 known.i.result (12 + l) l
           inv.1 known.i.is lt (inv.5 l lt)
           (known.load_f64x4-7.ensures.value l lt ∙ ap (lane_f64 x) omega)
           (known.load_f64x4-8.ensures.value l lt ∙ ap (lane_f64 y) omega)
-          (known.fma_f64x4-v3.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-v3.ensures.value l lt)
+    )
+
+pub blas_dot_f64_opt-dot_opt_vec4-init {𝓁} : needs.blas_dot_f64_opt-dot_opt_vec4-init-goal {𝓁}
+blas_dot_f64_opt-dot_opt_vec4-init known =
+    let inv = known.dot_opt_vec16.invariant in
+    let hi : known.dot_opt_vec16.i ≡ known.limit16.result =
+        omega only (inv.0, known.dot_opt_vec16-test.is) in
+    let hdiv : known.dot_opt_vec16.i / 16 ≡ known.len-n.result / 16 =
+        omega only (hi, known.limit16.is) in
+    let hz : (known.dot_opt_vec16.i - known.limit16.result) / 4 ≡ 0 = omega only hi in
+    ( omega
+    , omega
+    , omega
+    , λ l lt.
+        let h01 = simd_add64_cc known.dot_opt_vec16.v0 known.dot_opt_vec16.v1 known.add-v01.result l
+            known.add-v01.ensures.value
+            (omega only (lt, known.ranges-dot_opt_vec16.v0-length))
+            (omega only (lt, known.ranges-dot_opt_vec16.v1-length)) in
+        let h23 = simd_add64_cc known.dot_opt_vec16.v2 known.dot_opt_vec16.v3 known.add-v23.result l
+            known.add-v23.ensures.value
+            (omega only (lt, known.ranges-dot_opt_vec16.v2-length))
+            (omega only (lt, known.ranges-dot_opt_vec16.v3-length)) in
+        let hsum = simd_add64_cc known.add-v01.result known.add-v23.result known.add-v_sum.result l
+            known.add-v_sum.ensures.value
+            (omega only (lt, known.add-v01.range-length))
+            (omega only (lt, known.add-v23.range-length)) in
+        grind only (hz, hdiv, hsum, h01, h23, inv.2 l lt, inv.3 l lt, inv.4 l lt, inv.5 l lt)
     )
 
 pub blas_dot_f64_opt-dot_opt_vec4-preserved {𝓁} : needs.blas_dot_f64_opt-dot_opt_vec4-preserved-goal {𝓁}
@@ -724,7 +804,7 @@ blas_dot_f64_opt-dot_opt_vec4-preserved known =
         let ho = inv.3 l lt in
         let hx = known.load_f64x4-9.ensures.value l lt in
         let hy = known.load_f64x4-10.ensures.value l lt in
-        let hf = known.fma_f64x4-v_sum.ensures.value l lt in
+        let hf = known.fir_mac_fma_f64x4-v_sum.ensures.value l lt in
         grind only (hdiv, hidx, ho, hx, hy, hf, canon)
     )
 
@@ -738,23 +818,114 @@ blas_dot_f64_opt-dot_opt_tail-preserved known =
     let hyl = kk_get_or_some known.args.y.now known.dot_opt_tail.i known.element-y.value canonical_nan known.element-y.is in
     ( omega
     , omega
-    , grind only (hstep, hidx, inv.2, hxl, hyl, known.mul_add-acc.ensures.value, canon)
+    , grind only (hstep, hidx, inv.2, hxl, hyl, known.fir_mac_fma64-acc.ensures.value, canon)
+    )
+
+pub blas_nrm2_f64_opt-nrm2_opt_vec16-preserved {𝓁} : needs.blas_nrm2_f64_opt-nrm2_opt_vec16-preserved-goal {𝓁}
+blas_nrm2_f64_opt-nrm2_opt_vec16-preserved known =
+    let inv = known.nrm2_opt_vec16.invariant in
+    let i0 = known.nrm2_opt_vec16.i in
+    let x = known.args.x.now in
+    ( omega
+    , omega
+    , λ l lt.
+        dot16_lane_step x x known.nrm2_opt_vec16.v0 known.fir_mac_fma_f64x4-v0.result known.load_f64x4-x0.result known.load_f64x4-x0.result i0 known.i.result l l
+          inv.1 known.i.is lt (inv.2 l lt)
+          (known.load_f64x4-x0.ensures.value l lt)
+          (known.load_f64x4-x0.ensures.value l lt)
+          (known.fir_mac_fma_f64x4-v0.ensures.value l lt)
+    , λ l lt.
+        dot16_lane_step x x known.nrm2_opt_vec16.v1 known.fir_mac_fma_f64x4-v1.result known.load_f64x4-x1.result known.load_f64x4-x1.result i0 known.i.result (4 + l) l
+          inv.1 known.i.is lt (inv.3 l lt)
+          (known.load_f64x4-x1.ensures.value l lt ∙ ap (lane_f64 x) omega)
+          (known.load_f64x4-x1.ensures.value l lt ∙ ap (lane_f64 x) omega)
+          (known.fir_mac_fma_f64x4-v1.ensures.value l lt)
+    , λ l lt.
+        dot16_lane_step x x known.nrm2_opt_vec16.v2 known.fir_mac_fma_f64x4-v2.result known.load_f64x4-x2.result known.load_f64x4-x2.result i0 known.i.result (8 + l) l
+          inv.1 known.i.is lt (inv.4 l lt)
+          (known.load_f64x4-x2.ensures.value l lt ∙ ap (lane_f64 x) omega)
+          (known.load_f64x4-x2.ensures.value l lt ∙ ap (lane_f64 x) omega)
+          (known.fir_mac_fma_f64x4-v2.ensures.value l lt)
+    , λ l lt.
+        dot16_lane_step x x known.nrm2_opt_vec16.v3 known.fir_mac_fma_f64x4-v3.result known.load_f64x4-x3.result known.load_f64x4-x3.result i0 known.i.result (12 + l) l
+          inv.1 known.i.is lt (inv.5 l lt)
+          (known.load_f64x4-x3.ensures.value l lt ∙ ap (lane_f64 x) omega)
+          (known.load_f64x4-x3.ensures.value l lt ∙ ap (lane_f64 x) omega)
+          (known.fir_mac_fma_f64x4-v3.ensures.value l lt)
+    )
+
+pub blas_nrm2_f64_opt-nrm2_opt_vec4-init {𝓁} : needs.blas_nrm2_f64_opt-nrm2_opt_vec4-init-goal {𝓁}
+blas_nrm2_f64_opt-nrm2_opt_vec4-init known =
+    let inv = known.nrm2_opt_vec16.invariant in
+    let hi : known.nrm2_opt_vec16.i ≡ known.limit16.result =
+        omega only (inv.0, known.nrm2_opt_vec16-test.is) in
+    let hdiv : known.nrm2_opt_vec16.i / 16 ≡ known.len-n.result / 16 =
+        omega only (hi, known.limit16.is) in
+    let hz : (known.nrm2_opt_vec16.i - known.limit16.result) / 4 ≡ 0 = omega only hi in
+    ( omega
+    , omega
+    , omega
+    , λ l lt.
+        let h01 = simd_add64_cc known.nrm2_opt_vec16.v0 known.nrm2_opt_vec16.v1 known.add-v01.result l
+            known.add-v01.ensures.value
+            (omega only (lt, known.ranges-nrm2_opt_vec16.v0-length))
+            (omega only (lt, known.ranges-nrm2_opt_vec16.v1-length)) in
+        let h23 = simd_add64_cc known.nrm2_opt_vec16.v2 known.nrm2_opt_vec16.v3 known.add-v23.result l
+            known.add-v23.ensures.value
+            (omega only (lt, known.ranges-nrm2_opt_vec16.v2-length))
+            (omega only (lt, known.ranges-nrm2_opt_vec16.v3-length)) in
+        let hsum = simd_add64_cc known.add-v01.result known.add-v23.result known.add-v_sum.result l
+            known.add-v_sum.ensures.value
+            (omega only (lt, known.add-v01.range-length))
+            (omega only (lt, known.add-v23.range-length)) in
+        grind only (hz, hdiv, hsum, h01, h23, inv.2 l lt, inv.3 l lt, inv.4 l lt, inv.5 l lt)
+    )
+
+pub blas_nrm2_f64_opt-nrm2_opt_vec4-preserved {𝓁} : needs.blas_nrm2_f64_opt-nrm2_opt_vec4-preserved-goal {𝓁}
+blas_nrm2_f64_opt-nrm2_opt_vec4-preserved known =
+    let inv = known.nrm2_opt_vec4.invariant in
+    let i0 = known.nrm2_opt_vec4.i in
+    let lim16 = known.limit16.result in
+    let hdiv : (known.i.result - lim16) / 4 ≡ suc ((i0 - lim16) / 4) =
+        omega only (inv.0, inv.2, known.limit16.is, known.i.is) in
+    ( omega
+    , omega
+    , omega
+    , λ l lt.
+        let hidx : lim16 + ((i0 - lim16) / 4) * 4 + l ≡ i0 + l =
+            omega only (inv.0, inv.2, known.limit16.is) in
+        let ho = inv.3 l lt in
+        let hx = known.load_f64x4-x0-2.ensures.value l lt in
+        let hf = known.fir_mac_fma_f64x4-v_sum.ensures.value l lt in
+        grind only (hdiv, hidx, ho, hx, hf, canon)
+    )
+
+pub blas_nrm2_f64_opt-nrm2_opt_tail-preserved {𝓁} : needs.blas_nrm2_f64_opt-nrm2_opt_tail-preserved-goal {𝓁}
+blas_nrm2_f64_opt-nrm2_opt_tail-preserved known =
+    let inv = known.nrm2_opt_tail.invariant in
+    let lim4 = known.limit4.result in
+    let hstep : known.i.result - lim4 ≡ suc (known.nrm2_opt_tail.i - lim4) = omega only (inv.0, known.i.is) in
+    let hidx : known.nrm2_opt_tail.i ≡ lim4 + (known.nrm2_opt_tail.i - lim4) = omega only inv.0 in
+    let hxl = kk_get_or_some known.args.x.now known.nrm2_opt_tail.i known.element-x.value canonical_nan known.element-x.is in
+    ( omega
+    , omega
+    , grind only (hstep, hidx, inv.2, hxl, known.fir_mac_fma64-acc.ensures.value, canon)
     )
 
 -- ============================================================================
--- 4. BLAS1 f64 axpby proofs (`blas_axpby_f64_opt`)
+-- 4. BLAS1 f64 axpby step helpers (4x-unrolled `f64x4`)
 -- ============================================================================
 
 kk_axpby_z_step :
     (alpha beta : Float) (x y0 y_cur y_new va lx vm : List Float) (i i_next n : ℕ)
     → i ≤ n → i + 4 ≤ n → i_next ≡ i + 4
     → length y_cur ≡ n → length y_new ≡ length y_cur
-    → float_eq beta kk_f64_zero ≡ true
+    → float_eq beta zero64 ≡ true
     → ((k : ℕ) → k < i → clane_f64 y_cur k ≡ axpby_fma64 alpha beta (lane_f64 x k) (lane_f64 y0 k))
     → ((k : ℕ) → i ≤ k → k < n → lane_f64 y_cur k ≡ lane_f64 y0 k)
     → ((l : ℕ) → l < 4 → lane_f64 va l ≡ alpha)
     → ((l : ℕ) → l < 4 → lane_f64 lx l ≡ lane_f64 x (i + l))
-    → ((l : ℕ) → l < 4 → clane_f64 vm l ≡ kk_mul64 (lane_f64 va l) (lane_f64 lx l))
+    → ((l : ℕ) → l < 4 → clane_f64 vm l ≡ mul binary64 (lane_f64 va l) (lane_f64 lx l))
     → ((l : ℕ) → l < 4 → lane_f64 y_new (i + l) ≡ lane_f64 vm l)
     → ((k : ℕ) → k < i → lane_f64 y_new k ≡ lane_f64 y_cur k)
     → ((k : ℕ) → i + 4 ≤ k → lane_f64 y_new k ≡ lane_f64 y_cur k)
@@ -787,15 +958,15 @@ kk_axpby_g_step :
     (alpha beta : Float) (x y0 y_cur y_new va vb ly lby lx vres : List Float) (i i_next n : ℕ)
     → i ≤ n → i + 4 ≤ n → i_next ≡ i + 4
     → length y_cur ≡ n → length y_new ≡ length y_cur
-    → float_eq beta kk_f64_zero ≡ false
+    → float_eq beta zero64 ≡ false
     → ((k : ℕ) → k < i → clane_f64 y_cur k ≡ axpby_fma64 alpha beta (lane_f64 x k) (lane_f64 y0 k))
     → ((k : ℕ) → i ≤ k → k < n → lane_f64 y_cur k ≡ lane_f64 y0 k)
     → ((l : ℕ) → l < 4 → lane_f64 va l ≡ alpha)
     → ((l : ℕ) → l < 4 → lane_f64 vb l ≡ beta)
-    → ((l : ℕ) → l < 4 → lane_f64 ly l ≡ lane_f64 y_cur (i + l))
-    → ((l : ℕ) → l < 4 → clane_f64 lby l ≡ kk_mul64 (lane_f64 vb l) (lane_f64 ly l))
+    → ((l : ℕ) → l < 4 → lane_f64 ly l ≡ lane_f64 y0 (i + l))
+    → ((l : ℕ) → l < 4 → clane_f64 lby l ≡ mul binary64 (lane_f64 vb l) (lane_f64 ly l))
     → ((l : ℕ) → l < 4 → lane_f64 lx l ≡ lane_f64 x (i + l))
-    → ((l : ℕ) → l < 4 → clane_f64 vres l ≡ kk_fma64 (lane_f64 va l) (lane_f64 lx l) (lane_f64 lby l))
+    → ((l : ℕ) → l < 4 → clane_f64 vres l ≡ mul_add binary64 (lane_f64 va l) (lane_f64 lx l) (lane_f64 lby l))
     → ((l : ℕ) → l < 4 → lane_f64 y_new (i + l) ≡ lane_f64 vres l)
     → ((k : ℕ) → k < i → lane_f64 y_new k ≡ lane_f64 y_cur k)
     → ((k : ℕ) → i + 4 ≤ k → lane_f64 y_new k ≡ lane_f64 y_cur k)
@@ -818,93 +989,390 @@ kk_axpby_g_step alpha beta x y0 y_cur y_new va vb ly lby lx vres i i_next n
               let l = k - i in
               let l_lt : l < 4 = omega in
               let eq_k : i + l ≡ k = omega in
-              let hsuf = h_suf k ge omega in
-              grind only (eq_k, hsuf, h_bnz, h_wr l l_lt, h_vres l l_lt, h_va l l_lt, h_vb l l_lt, h_lx l l_lt, h_lby l l_lt, h_ly_ld l l_lt, canon)
+              grind only (eq_k, h_bnz, h_wr l l_lt, h_vres l l_lt, h_va l l_lt, h_vb l l_lt, h_lx l l_lt, h_lby l l_lt, h_ly_ld l l_lt, canon)
         ]
     , λ k hge hkn.
         h_aft k omega ∙ h_suf k omega hkn
     )
 
-pub blas_axpby_f64_opt-axpby_opt_z2-preserved {𝓁} : needs.blas_axpby_f64_opt-axpby_opt_z2-preserved-goal {𝓁}
-blas_axpby_f64_opt-axpby_opt_z2-preserved known =
-    let inv = known.axpby_opt_z2.invariant in
-    let mid =
-      kk_axpby_z_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
-        known.axpby_opt_z2.y known.borrow-store_f64x4.new
-        known.splat_f64x4-va.result known.load_f64x4.result known.mul_f64x4.result
-        known.axpby_opt_z2.i (known.axpby_opt_z2.i + 4) known.len-n.result
-        inv.0 omega omega inv.1 known.store_f64x4.ensures.len known.if-beta-eq0.is
-        inv.2 inv.3 known.splat_f64x4-va.ensures.value known.load_f64x4.ensures.value
-        known.mul_f64x4.ensures.value known.store_f64x4.ensures.inside
-        known.store_f64x4.ensures.before known.store_f64x4.ensures.after in
-    kk_axpby_z_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
-      known.borrow-store_f64x4.new known.borrow-store_f64x4-then-beta-eq0.new
-      known.splat_f64x4-va.result known.load_f64x4-then-beta-eq0.result known.mul_f64x4-then-beta-eq0.result
-      (known.axpby_opt_z2.i + 4) known.i.result known.len-n.result
-      mid.0 omega omega mid.1 known.store_f64x4-then-beta-eq0.ensures.len known.if-beta-eq0.is
-      mid.2 mid.3 known.splat_f64x4-va.ensures.value known.load_f64x4-then-beta-eq0.ensures.value
-      known.mul_f64x4-then-beta-eq0.ensures.value known.store_f64x4-then-beta-eq0.ensures.inside
-      known.store_f64x4-then-beta-eq0.ensures.before known.store_f64x4-then-beta-eq0.ensures.after
+pub blas_axpby_f64_opt-axpby_opt_z4-preserved {𝓁} : needs.blas_axpby_f64_opt-axpby_opt_z4-preserved-goal {𝓁}
+blas_axpby_f64_opt-axpby_opt_z4-preserved known =
+    let inv = known.axpby_opt_z4.invariant in
+    let i0 = known.axpby_opt_z4.i in
+    let n = known.len-n.result in
+    let hva : (l : ℕ) → l < 4 → lane_f64 known.splat-va.result l ≡ known.args.alpha =
+        λ l lt. splat_lane_eq 4 known.args.alpha known.splat-va.result l known.splat-va.ensures.value lt in
+    let s1 = kk_axpby_z_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
+        known.axpby_opt_z4.y known.borrow-store_f64x4.new known.splat-va.result known.load_f64x4.result known.mul-r0.result
+        i0 (i0 + 4) n inv.2.0 (omega only (inv.1, known.axpby_opt_z4-test.is, known.limit16.is)) refl
+        inv.2.1 known.borrow-store_f64x4.length known.if-beta-eq0.is inv.2.2 inv.2.3 hva
+        known.load_f64x4.ensures.value
+        (λ l lt. simd_mul64 known.splat-va.result known.load_f64x4.result known.mul-r0.result l known.mul-r0.ensures.value
+            (omega only (lt, known.splat-va.range-length)) (omega only (lt, known.load_f64x4.range-length)))
+        known.store_f64x4.ensures.inside known.store_f64x4.ensures.before known.store_f64x4.ensures.after in
+    let s2 = kk_axpby_z_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
+        known.borrow-store_f64x4.new known.borrow-store_f64x4-then-beta-eq0.new known.splat-va.result known.load_f64x4-then-beta-eq0.result known.mul-r1.result
+        (i0 + 4) (i0 + 8) n s1.0 (omega only (inv.1, known.axpby_opt_z4-test.is, known.limit16.is)) omega
+        s1.1 known.borrow-store_f64x4-then-beta-eq0.length known.if-beta-eq0.is s1.2 s1.3 hva
+        known.load_f64x4-then-beta-eq0.ensures.value
+        (λ l lt. simd_mul64 known.splat-va.result known.load_f64x4-then-beta-eq0.result known.mul-r1.result l known.mul-r1.ensures.value
+            (omega only (lt, known.splat-va.range-length)) (omega only (lt, known.load_f64x4-then-beta-eq0.range-length)))
+        known.store_f64x4-then-beta-eq0.ensures.inside known.store_f64x4-then-beta-eq0.ensures.before known.store_f64x4-then-beta-eq0.ensures.after in
+    let s3 = kk_axpby_z_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
+        known.borrow-store_f64x4-then-beta-eq0.new known.borrow-store_f64x4-then-beta-eq0-2.new known.splat-va.result known.load_f64x4-then-beta-eq0-2.result known.mul-r2.result
+        (i0 + 8) (i0 + 12) n s2.0 (omega only (inv.1, known.axpby_opt_z4-test.is, known.limit16.is)) omega
+        s2.1 known.borrow-store_f64x4-then-beta-eq0-2.length known.if-beta-eq0.is s2.2 s2.3 hva
+        known.load_f64x4-then-beta-eq0-2.ensures.value
+        (λ l lt. simd_mul64 known.splat-va.result known.load_f64x4-then-beta-eq0-2.result known.mul-r2.result l known.mul-r2.ensures.value
+            (omega only (lt, known.splat-va.range-length)) (omega only (lt, known.load_f64x4-then-beta-eq0-2.range-length)))
+        known.store_f64x4-then-beta-eq0-2.ensures.inside known.store_f64x4-then-beta-eq0-2.ensures.before known.store_f64x4-then-beta-eq0-2.ensures.after in
+    let s4 = kk_axpby_z_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
+        known.borrow-store_f64x4-then-beta-eq0-2.new known.borrow-store_f64x4-then-beta-eq0-3.new known.splat-va.result known.load_f64x4-then-beta-eq0-3.result known.mul-r3.result
+        (i0 + 12) known.i.result n s3.0 (omega only (inv.1, known.axpby_opt_z4-test.is, known.limit16.is)) (omega only known.i.is)
+        s3.1 known.borrow-store_f64x4-then-beta-eq0-3.length known.if-beta-eq0.is s3.2 s3.3 hva
+        known.load_f64x4-then-beta-eq0-3.ensures.value
+        (λ l lt. simd_mul64 known.splat-va.result known.load_f64x4-then-beta-eq0-3.result known.mul-r3.result l known.mul-r3.ensures.value
+            (omega only (lt, known.splat-va.range-length)) (omega only (lt, known.load_f64x4-then-beta-eq0-3.range-length)))
+        known.store_f64x4-then-beta-eq0-3.ensures.inside known.store_f64x4-then-beta-eq0-3.ensures.before known.store_f64x4-then-beta-eq0-3.ensures.after in
+    ( omega only (inv.1, known.axpby_opt_z4-test.is, known.limit16.is, known.i.is)
+    , omega only (inv.1, known.i.is)
+    , s4
+    )
 
 pub blas_axpby_f64_opt-axpby_opt_z1-preserved {𝓁} : needs.blas_axpby_f64_opt-axpby_opt_z1-preserved-goal {𝓁}
 blas_axpby_f64_opt-axpby_opt_z1-preserved known =
     let inv = known.axpby_opt_z1.invariant in
-    kk_axpby_z_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
-      known.axpby_opt_z1.y known.borrow-store_f64x4-then-beta-eq0-2.new
-      known.splat_f64x4-va.result known.load_f64x4-then-beta-eq0-2.result known.mul_f64x4-then-beta-eq0-2.result
-      known.axpby_opt_z1.i known.i.result known.len-n.result
-      inv.0 omega known.i.is inv.1 known.store_f64x4-then-beta-eq0-2.ensures.len known.if-beta-eq0.is
-      inv.2 inv.3 known.splat_f64x4-va.ensures.value known.load_f64x4-then-beta-eq0-2.ensures.value
-      known.mul_f64x4-then-beta-eq0-2.ensures.value known.store_f64x4-then-beta-eq0-2.ensures.inside
-      known.store_f64x4-then-beta-eq0-2.ensures.before known.store_f64x4-then-beta-eq0-2.ensures.after
+    let i0 = known.axpby_opt_z1.i in
+    let n = known.len-n.result in
+    let hva : (l : ℕ) → l < 4 → lane_f64 known.splat-va.result l ≡ known.args.alpha =
+        λ l lt. splat_lane_eq 4 known.args.alpha known.splat-va.result l known.splat-va.ensures.value lt in
+    let s1 = kk_axpby_z_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
+        known.axpby_opt_z1.y known.borrow-store_f64x4-then-beta-eq0-4.new known.splat-va.result known.load_f64x4-then-beta-eq0-4.result known.mul-r0-then-beta-eq0.result
+        i0 known.i.result n inv.2.0 (omega only (inv.1, known.axpby_opt_z1-test.is, known.limit4.is)) known.i.is
+        inv.2.1 known.borrow-store_f64x4-then-beta-eq0-4.length known.if-beta-eq0.is inv.2.2 inv.2.3 hva
+        known.load_f64x4-then-beta-eq0-4.ensures.value
+        (λ l lt. simd_mul64 known.splat-va.result known.load_f64x4-then-beta-eq0-4.result known.mul-r0-then-beta-eq0.result l known.mul-r0-then-beta-eq0.ensures.value
+            (omega only (lt, known.splat-va.range-length)) (omega only (lt, known.load_f64x4-then-beta-eq0-4.range-length)))
+        known.store_f64x4-then-beta-eq0-4.ensures.inside known.store_f64x4-then-beta-eq0-4.ensures.before known.store_f64x4-then-beta-eq0-4.ensures.after in
+    ( omega only (inv.1, known.axpby_opt_z1-test.is, known.limit4.is, known.i.is)
+    , omega only (inv.1, known.i.is)
+    , s1
+    )
 
-pub blas_axpby_f64_opt-axpby_opt_g2-preserved {𝓁} : needs.blas_axpby_f64_opt-axpby_opt_g2-preserved-goal {𝓁}
-blas_axpby_f64_opt-axpby_opt_g2-preserved known =
-    let inv = known.axpby_opt_g2.invariant in
-    let mid =
-      kk_axpby_g_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
-        known.axpby_opt_g2.y known.borrow-store_f64x4-else-beta-eq0.new
-        known.splat_f64x4-va.result known.splat_f64x4-vb.result
-        known.load_f64x4-else-beta-eq0.result known.mul_f64x4-y0.result
-        known.load_f64x4-else-beta-eq0-2.result known.fma_f64x4.result
-        known.axpby_opt_g2.i (known.axpby_opt_g2.i + 4) known.len-n.result
-        inv.0 omega omega inv.1 known.store_f64x4-else-beta-eq0.ensures.len known.if-beta-eq0.is
-        inv.2 inv.3 known.splat_f64x4-va.ensures.value known.splat_f64x4-vb.ensures.value
-        known.load_f64x4-else-beta-eq0.ensures.value known.mul_f64x4-y0.ensures.value
-        known.load_f64x4-else-beta-eq0-2.ensures.value known.fma_f64x4.ensures.value
-        known.store_f64x4-else-beta-eq0.ensures.inside
-        known.store_f64x4-else-beta-eq0.ensures.before known.store_f64x4-else-beta-eq0.ensures.after in
-    kk_axpby_g_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
-      known.borrow-store_f64x4-else-beta-eq0.new known.borrow-store_f64x4-else-beta-eq0-2.new
-      known.splat_f64x4-va.result known.splat_f64x4-vb.result
-      known.load_f64x4-else-beta-eq0-3.result known.mul_f64x4-y1.result
-      known.load_f64x4-else-beta-eq0-4.result known.fma_f64x4-else-beta-eq0.result
-      (known.axpby_opt_g2.i + 4) known.i.result known.len-n.result
-      mid.0 omega omega mid.1 known.store_f64x4-else-beta-eq0-2.ensures.len known.if-beta-eq0.is
-      mid.2 mid.3 known.splat_f64x4-va.ensures.value known.splat_f64x4-vb.ensures.value
-      known.load_f64x4-else-beta-eq0-3.ensures.value known.mul_f64x4-y1.ensures.value
-      known.load_f64x4-else-beta-eq0-4.ensures.value known.fma_f64x4-else-beta-eq0.ensures.value
-      known.store_f64x4-else-beta-eq0-2.ensures.inside
-      known.store_f64x4-else-beta-eq0-2.ensures.before known.store_f64x4-else-beta-eq0-2.ensures.after
+pub blas_axpby_f64_opt-axpby_opt_g4-preserved {𝓁} : needs.blas_axpby_f64_opt-axpby_opt_g4-preserved-goal {𝓁}
+blas_axpby_f64_opt-axpby_opt_g4-preserved known =
+    let inv = known.axpby_opt_g4.invariant in
+    let i0 = known.axpby_opt_g4.i in
+    let n = known.len-n.result in
+    let hva : (l : ℕ) → l < 4 → lane_f64 known.splat-va.result l ≡ known.args.alpha =
+        λ l lt. splat_lane_eq 4 known.args.alpha known.splat-va.result l known.splat-va.ensures.value lt in
+    let hvb : (l : ℕ) → l < 4 → lane_f64 known.splat-vb.result l ≡ known.args.beta =
+        λ l lt. splat_lane_eq 4 known.args.beta known.splat-vb.result l known.splat-vb.ensures.value lt in
+    let hrem : i0 + 16 ≤ n = omega only (inv.1, known.axpby_opt_g4-test.is, known.limit16.is) in
+    let s1 = kk_axpby_g_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
+        known.axpby_opt_g4.y known.borrow-store_f64x4-else-beta-eq0.new known.splat-va.result known.splat-vb.result
+        known.load_f64x4-y0.result known.mul.result known.load_f64x4-x0.result known.fir_mac_fma_f64x4-r0.result
+        i0 (i0 + 4) n inv.2.0 (omega only hrem) refl
+        inv.2.1 known.borrow-store_f64x4-else-beta-eq0.length known.if-beta-eq0.is inv.2.2 inv.2.3 hva hvb
+        (λ l lt. known.load_f64x4-y0.ensures.value l lt ∙ inv.2.3 (i0 + l) omega (omega only (lt, hrem)))
+        (λ l lt. simd_mul64 known.splat-vb.result known.load_f64x4-y0.result known.mul.result l known.mul.ensures.value
+            (omega only (lt, known.splat-vb.range-length)) (omega only (lt, known.load_f64x4-y0.range-length)))
+        known.load_f64x4-x0.ensures.value known.fir_mac_fma_f64x4-r0.ensures.value
+        known.store_f64x4-else-beta-eq0.ensures.inside known.store_f64x4-else-beta-eq0.ensures.before known.store_f64x4-else-beta-eq0.ensures.after in
+    let s2 = kk_axpby_g_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
+        known.borrow-store_f64x4-else-beta-eq0.new known.borrow-store_f64x4-else-beta-eq0-2.new known.splat-va.result known.splat-vb.result
+        known.load_f64x4-y1.result known.mul-else-beta-eq0.result known.load_f64x4-x1.result known.fir_mac_fma_f64x4-r1.result
+        (i0 + 4) (i0 + 8) n s1.0 (omega only hrem) omega
+        s1.1 known.borrow-store_f64x4-else-beta-eq0-2.length known.if-beta-eq0.is s1.2 s1.3 hva hvb
+        (λ l lt. known.load_f64x4-y1.ensures.value l lt ∙ inv.2.3 (i0 + 4 + l) omega (omega only (lt, hrem)))
+        (λ l lt. simd_mul64 known.splat-vb.result known.load_f64x4-y1.result known.mul-else-beta-eq0.result l known.mul-else-beta-eq0.ensures.value
+            (omega only (lt, known.splat-vb.range-length)) (omega only (lt, known.load_f64x4-y1.range-length)))
+        known.load_f64x4-x1.ensures.value known.fir_mac_fma_f64x4-r1.ensures.value
+        known.store_f64x4-else-beta-eq0-2.ensures.inside known.store_f64x4-else-beta-eq0-2.ensures.before known.store_f64x4-else-beta-eq0-2.ensures.after in
+    let s3 = kk_axpby_g_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
+        known.borrow-store_f64x4-else-beta-eq0-2.new known.borrow-store_f64x4-else-beta-eq0-3.new known.splat-va.result known.splat-vb.result
+        known.load_f64x4-y2.result known.mul-else-beta-eq0-2.result known.load_f64x4-x2.result known.fir_mac_fma_f64x4-r2.result
+        (i0 + 8) (i0 + 12) n s2.0 (omega only hrem) omega
+        s2.1 known.borrow-store_f64x4-else-beta-eq0-3.length known.if-beta-eq0.is s2.2 s2.3 hva hvb
+        (λ l lt. known.load_f64x4-y2.ensures.value l lt ∙ inv.2.3 (i0 + 8 + l) omega (omega only (lt, hrem)))
+        (λ l lt. simd_mul64 known.splat-vb.result known.load_f64x4-y2.result known.mul-else-beta-eq0-2.result l known.mul-else-beta-eq0-2.ensures.value
+            (omega only (lt, known.splat-vb.range-length)) (omega only (lt, known.load_f64x4-y2.range-length)))
+        known.load_f64x4-x2.ensures.value known.fir_mac_fma_f64x4-r2.ensures.value
+        known.store_f64x4-else-beta-eq0-3.ensures.inside known.store_f64x4-else-beta-eq0-3.ensures.before known.store_f64x4-else-beta-eq0-3.ensures.after in
+    let s4 = kk_axpby_g_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
+        known.borrow-store_f64x4-else-beta-eq0-3.new known.borrow-store_f64x4-else-beta-eq0-4.new known.splat-va.result known.splat-vb.result
+        known.load_f64x4-y3.result known.mul-else-beta-eq0-3.result known.load_f64x4-x3.result known.fir_mac_fma_f64x4-r3.result
+        (i0 + 12) known.i.result n s3.0 (omega only hrem) (omega only known.i.is)
+        s3.1 known.borrow-store_f64x4-else-beta-eq0-4.length known.if-beta-eq0.is s3.2 s3.3 hva hvb
+        (λ l lt. known.load_f64x4-y3.ensures.value l lt ∙ inv.2.3 (i0 + 12 + l) omega (omega only (lt, hrem)))
+        (λ l lt. simd_mul64 known.splat-vb.result known.load_f64x4-y3.result known.mul-else-beta-eq0-3.result l known.mul-else-beta-eq0-3.ensures.value
+            (omega only (lt, known.splat-vb.range-length)) (omega only (lt, known.load_f64x4-y3.range-length)))
+        known.load_f64x4-x3.ensures.value known.fir_mac_fma_f64x4-r3.ensures.value
+        known.store_f64x4-else-beta-eq0-4.ensures.inside known.store_f64x4-else-beta-eq0-4.ensures.before known.store_f64x4-else-beta-eq0-4.ensures.after in
+    ( omega only (inv.1, known.axpby_opt_g4-test.is, known.limit16.is, known.i.is)
+    , omega only (inv.1, known.i.is)
+    , s4
+    )
 
 pub blas_axpby_f64_opt-axpby_opt_g1-preserved {𝓁} : needs.blas_axpby_f64_opt-axpby_opt_g1-preserved-goal {𝓁}
 blas_axpby_f64_opt-axpby_opt_g1-preserved known =
     let inv = known.axpby_opt_g1.invariant in
-    kk_axpby_g_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
-      known.axpby_opt_g1.y known.borrow-store_f64x4-else-beta-eq0-3.new
-      known.splat_f64x4-va.result known.splat_f64x4-vb.result
-      known.load_f64x4-else-beta-eq0-5.result known.mul_f64x4-y0-else-beta-eq0.result
-      known.load_f64x4-else-beta-eq0-6.result known.fma_f64x4-else-beta-eq0-2.result
-      known.axpby_opt_g1.i known.i.result known.len-n.result
-      inv.0 omega known.i.is inv.1 known.store_f64x4-else-beta-eq0-3.ensures.len known.if-beta-eq0.is
-      inv.2 inv.3 known.splat_f64x4-va.ensures.value known.splat_f64x4-vb.ensures.value
-      known.load_f64x4-else-beta-eq0-5.ensures.value known.mul_f64x4-y0-else-beta-eq0.ensures.value
-      known.load_f64x4-else-beta-eq0-6.ensures.value known.fma_f64x4-else-beta-eq0-2.ensures.value
-      known.store_f64x4-else-beta-eq0-3.ensures.inside
-      known.store_f64x4-else-beta-eq0-3.ensures.before known.store_f64x4-else-beta-eq0-3.ensures.after
+    let i0 = known.axpby_opt_g1.i in
+    let n = known.len-n.result in
+    let hva : (l : ℕ) → l < 4 → lane_f64 known.splat-va.result l ≡ known.args.alpha =
+        λ l lt. splat_lane_eq 4 known.args.alpha known.splat-va.result l known.splat-va.ensures.value lt in
+    let hvb : (l : ℕ) → l < 4 → lane_f64 known.splat-vb.result l ≡ known.args.beta =
+        λ l lt. splat_lane_eq 4 known.args.beta known.splat-vb.result l known.splat-vb.ensures.value lt in
+    let hrem : i0 + 4 ≤ n = omega only (inv.1, known.axpby_opt_g1-test.is, known.limit4.is) in
+    let s1 = kk_axpby_g_step known.args.alpha known.args.beta known.args.x.now known.args.y.old
+        known.axpby_opt_g1.y known.borrow-store_f64x4-else-beta-eq0-5.new known.splat-va.result known.splat-vb.result
+        known.load_f64x4-y0-else-beta-eq0.result known.mul-else-beta-eq0-4.result known.load_f64x4-x0-else-beta-eq0.result known.fir_mac_fma_f64x4-r0-else-beta-eq0.result
+        i0 known.i.result n inv.2.0 hrem known.i.is
+        inv.2.1 known.borrow-store_f64x4-else-beta-eq0-5.length known.if-beta-eq0.is inv.2.2 inv.2.3 hva hvb
+        (λ l lt. known.load_f64x4-y0-else-beta-eq0.ensures.value l lt ∙ inv.2.3 (i0 + l) omega (omega only (lt, hrem)))
+        (λ l lt. simd_mul64 known.splat-vb.result known.load_f64x4-y0-else-beta-eq0.result known.mul-else-beta-eq0-4.result l known.mul-else-beta-eq0-4.ensures.value
+            (omega only (lt, known.splat-vb.range-length)) (omega only (lt, known.load_f64x4-y0-else-beta-eq0.range-length)))
+        known.load_f64x4-x0-else-beta-eq0.ensures.value known.fir_mac_fma_f64x4-r0-else-beta-eq0.ensures.value
+        known.store_f64x4-else-beta-eq0-5.ensures.inside known.store_f64x4-else-beta-eq0-5.ensures.before known.store_f64x4-else-beta-eq0-5.ensures.after in
+    ( omega only (inv.1, known.axpby_opt_g1-test.is, known.limit4.is, known.i.is)
+    , omega only (inv.1, known.i.is)
+    , s1
+    )
 
 -- ============================================================================
--- Exact ℚ linearity & bilinearity theorems for SpMV, GEMM dot, and axpby
+-- 5. BLAS1 f64 iamax block-skipping & FloatMinMax bridge lemmas
+-- ============================================================================
+
+kk_or_false_l : (a b : Bool) → (a || b) ≡ false → a ≡ false
+kk_or_false_l false _ _ = refl
+kk_or_false_l true _ h = absurd (grind_qf only h)
+
+kk_or_false_r : (a b : Bool) → (a || b) ≡ false → b ≡ false
+kk_or_false_r false false _ = refl
+kk_or_false_r false true h = absurd (grind_qf only h)
+kk_or_false_r true _ h = absurd (grind_qf only h)
+
+kk_iamax_scan_skip :
+    (x : List Float) (m count : ℕ)
+    → ((d : ℕ) → d < count → float_lt (kk_iamax_scan x m).0 (with_sign false (lane_f64 x (suc m + d))) ≡ false)
+    → kk_iamax_scan x (m + count) ≡ kk_iamax_scan x m
+kk_iamax_scan_skip x m zero _ =
+    let h0 : m + zero ≡ m = omega in
+    ap (kk_iamax_scan x) h0
+kk_iamax_scan_skip x m (suc count) hno =
+    let ih = kk_iamax_scan_skip x m count (λ d lt. hno d omega) in
+    let hnext : m + suc count ≡ suc (m + count) = omega in
+    let hidx : suc (m + count) ≡ suc m + count = omega in
+    let hlt : float_lt (kk_iamax_scan x m).0 (with_sign false (lane_f64 x (suc (m + count)))) ≡ false =
+        ap (λ idx. float_lt (kk_iamax_scan x m).0 (with_sign false (lane_f64 x idx))) hidx ∙ hno count omega in
+    ap (kk_iamax_scan x) hnext
+    ∙ ap (λ cur. kk_iamax_step cur (lane_f64 x (suc (m + count))) (suc (m + count))) ih
+    ∙ ap (λ b. cond b (with_sign false (lane_f64 x (suc (m + count))), suc (m + count)) (kk_iamax_scan x m)) hlt
+
+pub blas_iamax_f64_opt-iamax_opt_hit-preserved {𝓁} : needs.blas_iamax_f64_opt-iamax_opt_hit-preserved-goal {𝓁}
+blas_iamax_f64_opt-iamax_opt_hit-preserved known =
+    let inv = known.iamax_opt_hit.invariant in
+    let k = known.iamax_opt_hit.k in
+    let x = known.args.x.now in
+    let h1 : 1 ≤ k = omega only (known.iamax_opt_vec16.invariant.0, inv.0) in
+    let hsuc : known.k.result - 1 ≡ suc (k - 1) = omega only (h1, known.k.is) in
+    let hk_eq : k ≡ suc (k - 1) = omega only h1 in
+    let hxl = kk_get_or_some x k known.element-x-2.value canonical_nan known.element-x-2.is in
+    let hv : known.abs-v.result ≡ with_sign false (lane_f64 x (suc (k - 1))) =
+        known.abs-v.ensures.value ∙ ap (with_sign false) (sym hxl ∙ ap (lane_f64 x) hk_eq) in
+    ( omega
+    , omega
+    , elim known.if-best_val-v.branch [
+        | inl w ↦ omega only (w.best_idx-is, known.k.is)
+        | inr w ↦ omega only (w.best_idx-is, inv.2, known.k.is)
+      ]
+    , elim known.if-best_val-v.branch [
+        | inl w ↦ grind only (hsuc, hk_eq, hv, inv.3, w.best_val-is, w.best_idx-is, w.if-best_val-v.is)
+        | inr w ↦ grind only (hsuc, hk_eq, hv, inv.3, w.best_val-is, w.best_idx-is, w.if-best_val-v.is)
+      ]
+    )
+
+kk_mask_lane_lt_false :
+    (x v_best v_ld v_abs : List Float) (m : List ℤ) (best_val : Float) (off l : ℕ)
+    → l < 4 → length v_best ≡ 4 → length v_ld ≡ 4 → length v_abs ≡ 4
+    → ((j : ℕ) → j < 4 → lane_f64 v_best j ≡ best_val)
+    → ((j : ℕ) → j < 4 → lane_f64 v_ld j ≡ lane_f64 x (off + j))
+    → v_abs ≡ map (with_sign false) v_ld
+    → bools m ≡ zip_with float_lt v_best v_abs
+    → get_or (bools m) l false ≡ false
+    → float_lt best_val (with_sign false (lane_f64 x (off + l))) ≡ false
+kk_mask_lane_lt_false x v_best v_ld v_abs m best_val off l lt hlb hll hla hvb hld habs hcmp hmf =
+    let h1 = simd_lt64 v_best v_abs m l hcmp (omega only (lt, hlb)) (omega only (lt, hla)) in
+    let h2 = simd_abs64 v_ld v_abs l habs (omega only (lt, hll)) in
+    let h3 = hvb l lt in
+    let h4 = hld l lt in
+    grind only (h1, h2, h3, h4, hmf)
+
+pub blas_iamax_f64_opt-iamax_opt_vec16-preserved {𝓁} : needs.blas_iamax_f64_opt-iamax_opt_vec16-preserved-goal {𝓁}
+blas_iamax_f64_opt-iamax_opt_vec16-preserved known =
+    let inv = known.iamax_opt_vec16.invariant in
+    let i0 = known.iamax_opt_vec16.i in
+    let x = known.args.x.now in
+    let hlim_mod : (known.if-n-ge17.limit16 - 1) % 16 ≡ 0 =
+        elim known.if-n-ge17.branch [
+          | inl u ↦ omega only (u.limit16-is, u.limit16.is)
+          | inr u ↦ omega only u.limit16-is
+        ] in
+    let hi_le : known.i.result ≤ known.if-n-ge17.limit16 =
+        omega only (inv.0, inv.2, hlim_mod, known.iamax_opt_vec16-test.is, known.i.is) in
+    ( omega
+    , hi_le
+    , omega only (inv.0, inv.2, known.i.is)
+    , elim known.if-any_hit.branch [
+        | inl w ↦
+            let hk : w.iamax_opt_hit.k ≡ known.i.result =
+                omega only (w.iamax_opt_hit.invariant.1, w.iamax_opt_hit-test.is, w.block_end.is, known.i.is) in
+            omega only (w.best_idx-is, w.iamax_opt_hit.invariant.2, hk)
+        | inr w ↦ omega only (w.best_idx-is, inv.3, known.i.is)
+      ]
+    , elim known.if-any_hit.branch [
+        | inl w ↦
+            let hk : w.iamax_opt_hit.k ≡ known.i.result =
+                omega only (w.iamax_opt_hit.invariant.1, w.iamax_opt_hit-test.is, w.block_end.is, known.i.is) in
+            grind only (w.best_val-is, w.best_idx-is, w.iamax_opt_hit.invariant.3, hk)
+        | inr w ↦
+            let hany : any (bools known.bitor-3.result) ≡ false =
+                sym known.any-any_hit.ensures.value ∙ w.if-any_hit.is in
+            let lm0 : length (bools known.simd_lt-m0.result) ≡ 4 =
+                ap length known.simd_lt-m0.ensures.value
+                ∙ length-zip_with float_lt known.iamax_opt_vec16.v_best known.abs.result
+                ∙ omega only (known.ranges-iamax_opt_vec16.v_best-length, known.abs.range-length) in
+            let lm1 : length (bools known.simd_lt-m1.result) ≡ 4 =
+                ap length known.simd_lt-m1.ensures.value
+                ∙ length-zip_with float_lt known.iamax_opt_vec16.v_best known.abs-2.result
+                ∙ omega only (known.ranges-iamax_opt_vec16.v_best-length, known.abs-2.range-length) in
+            let lm2 : length (bools known.simd_lt-m2.result) ≡ 4 =
+                ap length known.simd_lt-m2.ensures.value
+                ∙ length-zip_with float_lt known.iamax_opt_vec16.v_best known.abs-3.result
+                ∙ omega only (known.ranges-iamax_opt_vec16.v_best-length, known.abs-3.range-length) in
+            let lm3 : length (bools known.simd_lt-m3.result) ≡ 4 =
+                ap length known.simd_lt-m3.ensures.value
+                ∙ length-zip_with float_lt known.iamax_opt_vec16.v_best known.abs-4.result
+                ∙ omega only (known.ranges-iamax_opt_vec16.v_best-length, known.abs-4.range-length) in
+            let l01 : length (bools known.bitor.result) ≡ 4 =
+                ap length known.bitor.ensures.value
+                ∙ length-zip_with either (bools known.simd_lt-m0.result) (bools known.simd_lt-m1.result)
+                ∙ omega only (lm0, lm1) in
+            let l23 : length (bools known.bitor-2.result) ≡ 4 =
+                ap length known.bitor-2.ensures.value
+                ∙ length-zip_with either (bools known.simd_lt-m2.result) (bools known.simd_lt-m3.result)
+                ∙ omega only (lm2, lm3) in
+            let hbv_eq : known.iamax_opt_vec16.best_val ≡ (kk_iamax_scan x (i0 - 1)).0 =
+                ap (λ p. p.0) inv.4 in
+            let hno : (d : ℕ) → d < 16 → float_lt (kk_iamax_scan x (i0 - 1)).0 (with_sign false (lane_f64 x (suc (i0 - 1) + d))) ≡ false =
+                λ d hd.
+                  let sp : (d < 4) ⊎ ((4 ≤ d) × (d < 8)) ⊎ ((8 ≤ d) × (d < 12)) ⊎ (12 ≤ d) = omega in
+                  elim sp [
+                    | inl d0 ↦
+                        let h3 = none_set (bools known.bitor-3.result) d hany in
+                        let hor3 : (get_or (bools known.bitor.result) d false || get_or (bools known.bitor-2.result) d false) ≡ false =
+                            sym (get_or-zip_with either (bools known.bitor.result) (bools known.bitor-2.result) d false false false (omega only (d0, l01)) (omega only (d0, l23)))
+                            ∙ sym (ap (λ bs. get_or bs d false) known.bitor-3.ensures.value) ∙ h3 in
+                        let h01 = kk_or_false_l _ _ hor3 in
+                        let hor01 : (get_or (bools known.simd_lt-m0.result) d false || get_or (bools known.simd_lt-m1.result) d false) ≡ false =
+                            sym (get_or-zip_with either (bools known.simd_lt-m0.result) (bools known.simd_lt-m1.result) d false false false (omega only (d0, lm0)) (omega only (d0, lm1)))
+                            ∙ sym (ap (λ bs. get_or bs d false) known.bitor.ensures.value) ∙ h01 in
+                        let hm0 = kk_or_false_l _ _ hor01 in
+                        let hlt = kk_mask_lane_lt_false x known.iamax_opt_vec16.v_best known.load_f64x4.result known.abs.result known.simd_lt-m0.result
+                            known.iamax_opt_vec16.best_val i0 d d0 known.ranges-iamax_opt_vec16.v_best-length known.load_f64x4.range-length known.abs.range-length
+                            inv.5 known.load_f64x4.ensures.value known.abs.ensures.value known.simd_lt-m0.ensures.value hm0 in
+                        let hidx : suc (i0 - 1) + d ≡ i0 + d = omega only inv.0 in
+                        grind only (hbv_eq, hidx, hlt)
+                    | inr sp1 ↦
+                        elim sp1 [
+                          | inl d1 ↦
+                              let l = d - 4 in
+                              let llt : l < 4 = omega only d1 in
+                              let h3 = none_set (bools known.bitor-3.result) l hany in
+                              let hor3 : (get_or (bools known.bitor.result) l false || get_or (bools known.bitor-2.result) l false) ≡ false =
+                                  sym (get_or-zip_with either (bools known.bitor.result) (bools known.bitor-2.result) l false false false (omega only (llt, l01)) (omega only (llt, l23)))
+                                  ∙ sym (ap (λ bs. get_or bs l false) known.bitor-3.ensures.value) ∙ h3 in
+                              let h01 = kk_or_false_l _ _ hor3 in
+                              let hor01 : (get_or (bools known.simd_lt-m0.result) l false || get_or (bools known.simd_lt-m1.result) l false) ≡ false =
+                                  sym (get_or-zip_with either (bools known.simd_lt-m0.result) (bools known.simd_lt-m1.result) l false false false (omega only (llt, lm0)) (omega only (llt, lm1)))
+                                  ∙ sym (ap (λ bs. get_or bs l false) known.bitor.ensures.value) ∙ h01 in
+                              let hm1 = kk_or_false_r _ _ hor01 in
+                              let hlt = kk_mask_lane_lt_false x known.iamax_opt_vec16.v_best known.load_f64x4-2.result known.abs-2.result known.simd_lt-m1.result
+                                  known.iamax_opt_vec16.best_val (i0 + 4) l llt known.ranges-iamax_opt_vec16.v_best-length known.load_f64x4-2.range-length known.abs-2.range-length
+                                  inv.5 known.load_f64x4-2.ensures.value known.abs-2.ensures.value known.simd_lt-m1.ensures.value hm1 in
+                              let hidx : suc (i0 - 1) + d ≡ (i0 + 4) + l = omega only (inv.0, d1) in
+                              grind only (hbv_eq, hidx, hlt)
+                          | inr sp2 ↦
+                              elim sp2 [
+                                | inl d2 ↦
+                                    let l = d - 8 in
+                                    let llt : l < 4 = omega only d2 in
+                                    let h3 = none_set (bools known.bitor-3.result) l hany in
+                                    let hor3 : (get_or (bools known.bitor.result) l false || get_or (bools known.bitor-2.result) l false) ≡ false =
+                                        sym (get_or-zip_with either (bools known.bitor.result) (bools known.bitor-2.result) l false false false (omega only (llt, l01)) (omega only (llt, l23)))
+                                        ∙ sym (ap (λ bs. get_or bs l false) known.bitor-3.ensures.value) ∙ h3 in
+                                    let h23 = kk_or_false_r _ _ hor3 in
+                                    let hor23 : (get_or (bools known.simd_lt-m2.result) l false || get_or (bools known.simd_lt-m3.result) l false) ≡ false =
+                                        sym (get_or-zip_with either (bools known.simd_lt-m2.result) (bools known.simd_lt-m3.result) l false false false (omega only (llt, lm2)) (omega only (llt, lm3)))
+                                        ∙ sym (ap (λ bs. get_or bs l false) known.bitor-2.ensures.value) ∙ h23 in
+                                    let hm2 = kk_or_false_l _ _ hor23 in
+                                    let hlt = kk_mask_lane_lt_false x known.iamax_opt_vec16.v_best known.load_f64x4-3.result known.abs-3.result known.simd_lt-m2.result
+                                        known.iamax_opt_vec16.best_val (i0 + 8) l llt known.ranges-iamax_opt_vec16.v_best-length known.load_f64x4-3.range-length known.abs-3.range-length
+                                        inv.5 known.load_f64x4-3.ensures.value known.abs-3.ensures.value known.simd_lt-m2.ensures.value hm2 in
+                                    let hidx : suc (i0 - 1) + d ≡ (i0 + 8) + l = omega only (inv.0, d2) in
+                                    grind only (hbv_eq, hidx, hlt)
+                                | inr d3 ↦
+                                    let l = d - 12 in
+                                    let llt : l < 4 = omega only (d3, hd) in
+                                    let h3 = none_set (bools known.bitor-3.result) l hany in
+                                    let hor3 : (get_or (bools known.bitor.result) l false || get_or (bools known.bitor-2.result) l false) ≡ false =
+                                        sym (get_or-zip_with either (bools known.bitor.result) (bools known.bitor-2.result) l false false false (omega only (llt, l01)) (omega only (llt, l23)))
+                                        ∙ sym (ap (λ bs. get_or bs l false) known.bitor-3.ensures.value) ∙ h3 in
+                                    let h23 = kk_or_false_r _ _ hor3 in
+                                    let hor23 : (get_or (bools known.simd_lt-m2.result) l false || get_or (bools known.simd_lt-m3.result) l false) ≡ false =
+                                        sym (get_or-zip_with either (bools known.simd_lt-m2.result) (bools known.simd_lt-m3.result) l false false false (omega only (llt, lm2)) (omega only (llt, lm3)))
+                                        ∙ sym (ap (λ bs. get_or bs l false) known.bitor-2.ensures.value) ∙ h23 in
+                                    let hm3 = kk_or_false_r _ _ hor23 in
+                                    let hlt = kk_mask_lane_lt_false x known.iamax_opt_vec16.v_best known.load_f64x4-4.result known.abs-4.result known.simd_lt-m3.result
+                                        known.iamax_opt_vec16.best_val (i0 + 12) l llt known.ranges-iamax_opt_vec16.v_best-length known.load_f64x4-4.range-length known.abs-4.range-length
+                                        inv.5 known.load_f64x4-4.ensures.value known.abs-4.ensures.value known.simd_lt-m3.ensures.value hm3 in
+                                    let hidx : suc (i0 - 1) + d ≡ (i0 + 12) + l = omega only (inv.0, d3) in
+                                    grind only (hbv_eq, hidx, hlt)
+                              ]
+                        ]
+                  ] in
+            let hskip = kk_iamax_scan_skip x (i0 - 1) 16 hno in
+            let hnext : (i0 - 1) + 16 ≡ known.i.result - 1 = omega only (inv.0, known.i.is) in
+            grind only (w.best_val-is, w.best_idx-is, inv.4, hskip, hnext)
+      ]
+    , λ l lt.
+        elim known.if-any_hit.branch [
+          | inl w ↦
+              ap (λ v. lane_f64 v l) w.v_best-is
+              ∙ splat_lane_eq 4 w.iamax_opt_hit.best_val w.splat-v_best-then-any_hit.result l w.splat-v_best-then-any_hit.ensures.value lt
+              ∙ sym w.best_val-is
+          | inr w ↦
+              ap (λ v. lane_f64 v l) w.v_best-is
+              ∙ inv.5 l lt
+              ∙ sym w.best_val-is
+        ]
+    )
+
+-- Bridge between `kk_iamax_scan` value component and `dsp_core::FloatMinMax::absmax_step`:
+-- on every step, `(kk_iamax_scan x (suc m)).0 ≡ absmax_step (kk_iamax_scan x m).0 (lane_f64 x (suc m))`.
+pub kk_iamax_val_eq_absmax_step :
+    (x : List Float) (m : ℕ)
+    → (kk_iamax_scan x (suc m)).0 ≡ absmax_step (kk_iamax_scan x m).0 (lane_f64 x (suc m))
+kk_iamax_val_eq_absmax_step x m =
+    let cur = kk_iamax_scan x m in
+    let v = with_sign false (lane_f64 x (suc m)) in
+    elim (float_lt cur.0 v) as (λ b. (cond b (v, suc m) cur).0 ≡ cond b v cur.0) [
+      | true ↦ refl
+      | false ↦ refl
+    ]
+
+-- ============================================================================
+-- Exact ℚ linearity & bilinearity theorems for SpMV, dot, and axpby
 -- ============================================================================
 
 pub spmv_row_scale_q :
@@ -963,10 +1431,6 @@ axpby_comm_q alpha beta x y = ring (reify rat_atom) unfold alike in tt
 mod _ where
   unfolding follows
 
-  -- Unfused BLAS1 axpby element: `add binary64 (mul binary64 alpha x) (mul binary64 beta y)`.
-  -- Each product contributes `ulp binary64 * |term|` and the sum contributes
-  -- `ulp binary64 * (s_a * s_x + s_b * s_y)`, for a total forward error bound of
-  -- `2 * ulp binary64 * (s_a * s_x + s_b * s_y)`.
   pub axpby_elem_near :
       (alpha x beta y : Float) (s_a s_x s_b s_y : ℝ)
       → IsFinite alpha → IsFinite x → IsFinite beta → IsFinite y
@@ -986,8 +1450,6 @@ mod _ where
             (est_given (Near-self s_y y f_y bounds.3))) in
       est_check est (linear (bounds.0 & bounds.1 & bounds.2 & bounds.3 & range) (reify atom))
 
-  -- Single fused FMA SpMV accumulation step: `mul_add binary64 a x acc`.
-  -- Reuses `fir_mac_fma64_near` directly from `@rattle_dsp_proofs//dsp_core`.
   pub spmv_fma_step_near :
       (acc a x : Float) (s_acc s_a s_x : ℝ)
       → IsFinite acc → IsFinite a → IsFinite x

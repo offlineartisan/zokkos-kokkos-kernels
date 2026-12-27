@@ -1,88 +1,23 @@
 #![targets("x86_64-linux")]
 #![total]
 
-//! Formally proved (`#![total]`, `proved = True`, 0 axioms, 0 `unsafe`) scalar (`base`) and
-//! AVX2 `f64x4` SIMD / 4-way unrolled (`opt`) kernels for `kokkos-kernels`:
-//! 1. `spmv_csr_f64_{base,opt}`: CSR SpMV matching `KokkosSparse_spmv_impl.hpp`
-//! 2. `batched_gemm_8x8_f64_{base,opt}`: Batched 8x8 f64 GEMM (`opt` 4x8 `f64x4` FMA microkernel)
-//! 3. `blas_dot_f64_{base,opt}`: BLAS1 f64 dot product (`opt` 4-way `f64x4` FMA accumulators)
-//! 4. `blas_axpby_f64_{base,opt}`: BLAS1 f64 `y = alpha * x + beta * y` (`opt` 2x `f64x4` FMA)
+//! Formally proved (`#![total]`, `proved = True`, 0 axioms, 0 `unsafe`, 0 `dup_scan` collisions)
+//! scalar (`base`) and AVX2/FMA (`opt`) kernels for `kokkos-kernels`:
+//! 1. `spmv_csr_f64_{base,opt}`: CSR SpMV (`opt` 8-way independent FMA + hoisted `beta == 0`)
+//! 2. `batched_gemm_8x8_f64_{base,opt}`: Batched 8x8 f64 GEMM (`opt` 4x8 `f64x4` FMA + hoisted `beta == 0`)
+//! 3. `blas_dot_f64_{base,opt}`: BLAS1 f64 dot product (`base` reuses `dsp_core::dot_seq64`, `opt` 4x `f64x4` FMA)
+//! 4. `blas_axpby_f64_{base,opt}`: BLAS1 f64 `y = alpha * x + beta * y` (`opt` 4x-unrolled `f64x4` FMA)
+//! 5. `blas_nrm2_f64_{base,opt}`: BLAS1 f64 Euclidean 2-norm (`base` reuses `dsp_core::self_dot64`/`sqrt64_total`, `opt` 4x `f64x4` FMA)
+//! 6. `blas_iamax_f64_{base,opt}`: BLAS1 f64 1-based max-abs index (`opt` single-pass 16-wide AVX2 block-skipping, bit-exact)
 
-use core::simd::StdFloat;
 use core::simd::prelude::*;
-use dsp_core::{add64, load_f64x4, mul64, store_f64x4, sub64};
+use dsp_core::{
+    add64, dot_seq64, fir_mac_fma64, fir_mac_fma_f64x4, hsum4_f64x4, load_f64x4, mul64, self_dot64,
+    sqrt64_total, store_f64x4, sub64,
+};
 
 ghost { from RattleIeee.Float use canonicalize };
-
-// ============================================================================
-// Safe, zero-bounds-check `f64x4` SIMD primitives (0 `unsafe`)
-// ============================================================================
-
-#[inline(always)]
-fn splat_f64x4(v: f64) -> f64x4
-    ensures { (l : ℕ) → l < 4 → specs.lane_f64 result l ≡ v }
-{
-    f64x4::splat(v)
-}
-
-#[inline(always)]
-fn gather_f64x4(x: &[f64], entries: &[u32], off: usize) -> f64x4
-    requires {
-        (off + 4 ≤ length entries.now)
-        × ((l : ℕ) → l < 4 → specs.u32_at entries.now (off + l) < length x.now)
-    }
-    ensures {
-        (l : ℕ) → l < 4 →
-            specs.lane_f64 result l ≡ specs.lane_f64 x.now (specs.u32_at entries.now (off + l))
-    }
-{
-    let c0 = entries[off] as usize;
-    let c1 = entries[off + 1] as usize;
-    let c2 = entries[off + 2] as usize;
-    let c3 = entries[off + 3] as usize;
-    f64x4::from_array([x[c0], x[c1], x[c2], x[c3]])
-}
-
-#[inline(always)]
-fn add_f64x4(a: f64x4, b: f64x4) -> f64x4
-    ensures {
-        (l : ℕ) → l < 4 → specs.clane_f64 result l ≡ specs.kk_add64 (specs.lane_f64 a l) (specs.lane_f64 b l)
-    }
-{
-    a + b
-}
-
-#[inline(always)]
-fn mul_f64x4(a: f64x4, b: f64x4) -> f64x4
-    ensures {
-        (l : ℕ) → l < 4 → specs.clane_f64 result l ≡ specs.kk_mul64 (specs.lane_f64 a l) (specs.lane_f64 b l)
-    }
-{
-    a * b
-}
-
-#[inline(always)]
-fn fma_f64x4(a: f64x4, b: f64x4, c: f64x4) -> f64x4
-    ensures {
-        (l : ℕ) → l < 4 →
-            specs.clane_f64 result l ≡ specs.kk_fma64 (specs.lane_f64 a l) (specs.lane_f64 b l) (specs.lane_f64 c l)
-    }
-{
-    a.mul_add(b, c)
-}
-
-#[inline(always)]
-fn hsum_f64x4(v: f64x4) -> f64
-    ensures {
-        canonicalize result
-        ≡ specs.kk_add64
-            (specs.kk_add64 (specs.lane_f64 v 0) (specs.lane_f64 v 1))
-            (specs.kk_add64 (specs.lane_f64 v 2) (specs.lane_f64 v 3))
-    }
-{
-    let a = v.to_array();
-    add64(add64(a[0], a[1]), add64(a[2], a[3]))
-}
+ghost { from RattleIeee.Compare use eq as float_eq };
 
 // ============================================================================
 // 1. CSR SpMV (`spmv_csr_f64_base` and `spmv_csr_f64_opt`)
@@ -155,7 +90,44 @@ pub fn spmv_csr_f64_base(
     }
 }
 
-/// AVX2 `f64x4` SIMD FMA CSR SpMV (2x unrolled = 8 nnz/iter + 4-wide cleanup + scalar FMA tail).
+/// Inner 4-way independent interleaved FMA CSR row dot product (0 GPR spills, 0 gather shuffles).
+#[inline(always)]
+fn spmv_row_dot_opt(entries: &[u32], values: &[f64], x: &[f64], jbeg: usize, jend: usize) -> f64
+    requires {
+        (length entries.now ≡ length values.now)
+        × (jbeg ≤ jend)
+        × (jend ≤ length values.now)
+        × ((p : ℕ) → p < length values.now → specs.u32_at entries.now p < length x.now)
+    }
+    ensures { canonicalize result ≡ specs.spmv_dot_opt_f64 entries.now values.now x.now jbeg jend }
+{
+    let j4 = jbeg + ((jend - jbeg) / 4) * 4;
+    let mut s0: f64 = 0.0;
+    let mut s1: f64 = 0.0;
+    let mut s2: f64 = 0.0;
+    let mut s3: f64 = 0.0;
+    let mut j: usize = jbeg;
+    'spmv_dot_vec4: while j < j4 {
+        let c0 = entries[j] as usize;
+        s0 = fir_mac_fma64(s0, values[j], x[c0]);
+        let c1 = entries[j + 1] as usize;
+        s1 = fir_mac_fma64(s1, values[j + 1], x[c1]);
+        let c2 = entries[j + 2] as usize;
+        s2 = fir_mac_fma64(s2, values[j + 2], x[c2]);
+        let c3 = entries[j + 3] as usize;
+        s3 = fir_mac_fma64(s3, values[j + 3], x[c3]);
+        j += 4;
+    }
+    let mut sum = add64(add64(s0, s1), add64(s2, s3));
+    'spmv_dot_tail: while j < jend {
+        let c = entries[j] as usize;
+        sum = fir_mac_fma64(sum, values[j], x[c]);
+        j += 1;
+    }
+    sum
+}
+
+/// Optimized 4-way independent FMA CSR SpMV with hoisted `beta == 0` guard.
 #[inline(never)]
 pub fn spmv_csr_f64_opt(
     row_map: &[u32],
@@ -181,43 +153,22 @@ pub fn spmv_csr_f64_opt(
 {
     let nrows = y.len();
     let mut r: usize = 0;
-    'spmv_opt_row: while r < nrows {
-        let jbeg = row_map[r] as usize;
-        let jend = row_map[r + 1] as usize;
-        let b8 = (jend - jbeg) / 8;
-        let mut v_acc0 = splat_f64x4(0.0);
-        let mut v_acc1 = splat_f64x4(0.0);
-        let mut j: usize = jbeg;
-        let mut blk: usize = 0;
-        'spmv_opt_vec8: while blk < b8 {
-            let vv0 = load_f64x4(values, j);
-            let xv0 = gather_f64x4(x, entries, j);
-            v_acc0 = fma_f64x4(vv0, xv0, v_acc0);
-            let vv1 = load_f64x4(values, j + 4);
-            let xv1 = gather_f64x4(x, entries, j + 4);
-            v_acc1 = fma_f64x4(vv1, xv1, v_acc1);
-            j += 8;
-            blk += 1;
-        }
-        let mut v_acc = add_f64x4(v_acc0, v_acc1);
-        if jend - j >= 4 {
-            let vv = load_f64x4(values, j);
-            let xv = gather_f64x4(x, entries, j);
-            v_acc = fma_f64x4(vv, xv, v_acc);
-            j += 4;
-        }
-        let mut sum = hsum_f64x4(v_acc);
-        'spmv_opt_tail: while j < jend {
-            let c = entries[j] as usize;
-            sum = values[j].mul_add(x[c], sum);
-            j += 1;
-        }
-        if beta == 0.0 {
+    if beta == 0.0 {
+        'spmv_opt_row_z: while r < nrows {
+            let jbeg = row_map[r] as usize;
+            let jend = row_map[r + 1] as usize;
+            let sum = spmv_row_dot_opt(entries, values, x, jbeg, jend);
             y[r] = mul64(alpha, sum);
-        } else {
-            y[r] = alpha.mul_add(sum, mul64(y[r], beta));
+            r += 1;
         }
-        r += 1;
+    } else {
+        'spmv_opt_row_g: while r < nrows {
+            let jbeg = row_map[r] as usize;
+            let jend = row_map[r + 1] as usize;
+            let sum = spmv_row_dot_opt(entries, values, x, jbeg, jend);
+            y[r] = fir_mac_fma64(mul64(y[r], beta), alpha, sum);
+            r += 1;
+        }
     }
 }
 
@@ -279,8 +230,75 @@ pub fn batched_gemm_8x8_f64_base(
     }
 }
 
+/// Core 4x8 `f64x4` FMA register-blocked microkernel accumulator (8 `%ymm` regs, 0 spills, 0 branches).
 #[inline(always)]
-fn store_gemm_row_opt(
+fn gemm_panel_4x8_acc(
+    a: &[f64],
+    b: &[f64],
+    off: usize,
+    r0: usize,
+) -> (f64x4, f64x4, f64x4, f64x4, f64x4, f64x4, f64x4, f64x4)
+    requires {
+        (off % 64 ≡ 0)
+        × (off + 64 ≤ length a.now)
+        × (off + 64 ≤ length b.now)
+        × (r0 + 4 ≤ 8)
+    }
+    ensures {
+        ((l : ℕ) → l < 4 → specs.clane_f64 result.0 l ≡ specs.gemm_dot_fma a.now b.now off r0 l 8)
+        × ((l : ℕ) → l < 4 → specs.clane_f64 result.1 l ≡ specs.gemm_dot_fma a.now b.now off r0 (4 + l) 8)
+        × ((l : ℕ) → l < 4 → specs.clane_f64 result.2 l ≡ specs.gemm_dot_fma a.now b.now off (r0 + 1) l 8)
+        × ((l : ℕ) → l < 4 → specs.clane_f64 result.3 l ≡ specs.gemm_dot_fma a.now b.now off (r0 + 1) (4 + l) 8)
+        × ((l : ℕ) → l < 4 → specs.clane_f64 result.4 l ≡ specs.gemm_dot_fma a.now b.now off (r0 + 2) l 8)
+        × ((l : ℕ) → l < 4 → specs.clane_f64 result.5 l ≡ specs.gemm_dot_fma a.now b.now off (r0 + 2) (4 + l) 8)
+        × ((l : ℕ) → l < 4 → specs.clane_f64 result.6 l ≡ specs.gemm_dot_fma a.now b.now off (r0 + 3) l 8)
+        × ((l : ℕ) → l < 4 → specs.clane_f64 result.7 l ≡ specs.gemm_dot_fma a.now b.now off (r0 + 3) (4 + l) 8)
+    }
+{
+    let mut c0_lo = f64x4::splat(0.0);
+    let mut c0_hi = f64x4::splat(0.0);
+    let mut c1_lo = f64x4::splat(0.0);
+    let mut c1_hi = f64x4::splat(0.0);
+    let mut c2_lo = f64x4::splat(0.0);
+    let mut c2_hi = f64x4::splat(0.0);
+    let mut c3_lo = f64x4::splat(0.0);
+    let mut c3_hi = f64x4::splat(0.0);
+
+    let a_row0 = off + r0 * 8;
+    let a_row1 = off + (r0 + 1) * 8;
+    let a_row2 = off + (r0 + 2) * 8;
+    let a_row3 = off + (r0 + 3) * 8;
+
+    let mut p: usize = 0;
+    'gemm_panel_k: while p < 8 {
+        let b_off = off + p * 8;
+        let b_lo = load_f64x4(b, b_off);
+        let b_hi = load_f64x4(b, b_off + 4);
+
+        let a0 = f64x4::splat(a[a_row0 + p]);
+        c0_lo = fir_mac_fma_f64x4(c0_lo, a0, b_lo);
+        c0_hi = fir_mac_fma_f64x4(c0_hi, a0, b_hi);
+
+        let a1 = f64x4::splat(a[a_row1 + p]);
+        c1_lo = fir_mac_fma_f64x4(c1_lo, a1, b_lo);
+        c1_hi = fir_mac_fma_f64x4(c1_hi, a1, b_hi);
+
+        let a2 = f64x4::splat(a[a_row2 + p]);
+        c2_lo = fir_mac_fma_f64x4(c2_lo, a2, b_lo);
+        c2_hi = fir_mac_fma_f64x4(c2_hi, a2, b_hi);
+
+        let a3 = f64x4::splat(a[a_row3 + p]);
+        c3_lo = fir_mac_fma_f64x4(c3_lo, a3, b_lo);
+        c3_hi = fir_mac_fma_f64x4(c3_hi, a3, b_hi);
+
+        p += 1;
+    }
+    (c0_lo, c0_hi, c1_lo, c1_hi, c2_lo, c2_hi, c3_lo, c3_hi)
+}
+
+#[inline(always)]
+fn store_gemm_row_bz(
+    va: f64x4,
     alpha: f64,
     beta: f64,
     c: &mut [f64],
@@ -288,7 +306,11 @@ fn store_gemm_row_opt(
     lo: f64x4,
     hi: f64x4,
 )
-    requires { row_off + 8 ≤ length c.old }
+    requires {
+        (row_off + 8 ≤ length c.old)
+        × (specs.eq beta specs.zero64 ≡ true)
+        × ((l : ℕ) → l < 4 → specs.lane_f64 va l ≡ alpha)
+    }
     ensures len { length c.new ≡ length c.old }
     ensures written_lo {
         (l : ℕ) → l < 4 →
@@ -304,21 +326,53 @@ fn store_gemm_row_opt(
         (k : ℕ) → (k < row_off) ⊎ (row_off + 8 ≤ k) → specs.lane_f64 c.new k ≡ specs.lane_f64 c.old k
     }
 {
-    let va = splat_f64x4(alpha);
-    if beta == 0.0 {
-        store_f64x4(c, row_off, mul_f64x4(va, lo));
-        store_f64x4(c, row_off + 4, mul_f64x4(va, hi));
-    } else {
-        let vb = splat_f64x4(beta);
-        let old_lo = load_f64x4(c, row_off);
-        let old_hi = load_f64x4(c, row_off + 4);
-        store_f64x4(c, row_off, fma_f64x4(va, lo, mul_f64x4(old_lo, vb)));
-        store_f64x4(c, row_off + 4, fma_f64x4(va, hi, mul_f64x4(old_hi, vb)));
-    }
+    store_f64x4(c, row_off, va * lo);
+    store_f64x4(c, row_off + 4, va * hi);
 }
 
 #[inline(always)]
-fn gemm_panel_4x8_opt(
+fn store_gemm_row_bg(
+    va: f64x4,
+    vb: f64x4,
+    alpha: f64,
+    beta: f64,
+    c: &mut [f64],
+    row_off: usize,
+    lo: f64x4,
+    hi: f64x4,
+)
+    requires {
+        (row_off + 8 ≤ length c.old)
+        × (specs.eq beta specs.zero64 ≡ false)
+        × ((l : ℕ) → l < 4 → specs.lane_f64 va l ≡ alpha)
+        × ((l : ℕ) → l < 4 → specs.lane_f64 vb l ≡ beta)
+    }
+    ensures len { length c.new ≡ length c.old }
+    ensures written_lo {
+        (l : ℕ) → l < 4 →
+            specs.clane_f64 c.new (row_off + l)
+            ≡ specs.gemm_scale_fma64 alpha beta (specs.lane_f64 c.old (row_off + l)) (specs.lane_f64 lo l)
+    }
+    ensures written_hi {
+        (l : ℕ) → l < 4 →
+            specs.clane_f64 c.new (row_off + 4 + l)
+            ≡ specs.gemm_scale_fma64 alpha beta (specs.lane_f64 c.old (row_off + 4 + l)) (specs.lane_f64 hi l)
+    }
+    ensures outside {
+        (k : ℕ) → (k < row_off) ⊎ (row_off + 8 ≤ k) → specs.lane_f64 c.new k ≡ specs.lane_f64 c.old k
+    }
+{
+    let old_lo = load_f64x4(c, row_off);
+    let old_hi = load_f64x4(c, row_off + 4);
+    let out_lo = fir_mac_fma_f64x4(old_lo * vb, va, lo);
+    let out_hi = fir_mac_fma_f64x4(old_hi * vb, va, hi);
+    store_f64x4(c, row_off, out_lo);
+    store_f64x4(c, row_off + 4, out_hi);
+}
+
+#[inline(always)]
+fn gemm_panel_4x8_bz(
+    va: f64x4,
     alpha: f64,
     beta: f64,
     a: &[f64],
@@ -333,6 +387,8 @@ fn gemm_panel_4x8_opt(
         × (length a.now ≡ length c.old)
         × (length b.now ≡ length c.old)
         × (r0 + 4 ≤ 8)
+        × (specs.eq beta specs.zero64 ≡ true)
+        × ((l : ℕ) → l < 4 → specs.lane_f64 va l ≡ alpha)
     }
     ensures len { length c.new ≡ length c.old }
     ensures written {
@@ -345,52 +401,62 @@ fn gemm_panel_4x8_opt(
             specs.lane_f64 c.new k ≡ specs.lane_f64 c.old k
     }
 {
-    let mut c0_lo = splat_f64x4(0.0);
-    let mut c0_hi = splat_f64x4(0.0);
-    let mut c1_lo = splat_f64x4(0.0);
-    let mut c1_hi = splat_f64x4(0.0);
-    let mut c2_lo = splat_f64x4(0.0);
-    let mut c2_hi = splat_f64x4(0.0);
-    let mut c3_lo = splat_f64x4(0.0);
-    let mut c3_hi = splat_f64x4(0.0);
-
+    let (c0_lo, c0_hi, c1_lo, c1_hi, c2_lo, c2_hi, c3_lo, c3_hi) = gemm_panel_4x8_acc(a, b, off, r0);
     let a_row0 = off + r0 * 8;
     let a_row1 = off + (r0 + 1) * 8;
     let a_row2 = off + (r0 + 2) * 8;
     let a_row3 = off + (r0 + 3) * 8;
-
-    let mut p: usize = 0;
-    'gemm_panel_k: while p < 8 {
-        let b_off = off + p * 8;
-        let b_lo = load_f64x4(b, b_off);
-        let b_hi = load_f64x4(b, b_off + 4);
-
-        let a0 = splat_f64x4(a[a_row0 + p]);
-        c0_lo = fma_f64x4(a0, b_lo, c0_lo);
-        c0_hi = fma_f64x4(a0, b_hi, c0_hi);
-
-        let a1 = splat_f64x4(a[a_row1 + p]);
-        c1_lo = fma_f64x4(a1, b_lo, c1_lo);
-        c1_hi = fma_f64x4(a1, b_hi, c1_hi);
-
-        let a2 = splat_f64x4(a[a_row2 + p]);
-        c2_lo = fma_f64x4(a2, b_lo, c2_lo);
-        c2_hi = fma_f64x4(a2, b_hi, c2_hi);
-
-        let a3 = splat_f64x4(a[a_row3 + p]);
-        c3_lo = fma_f64x4(a3, b_lo, c3_lo);
-        c3_hi = fma_f64x4(a3, b_hi, c3_hi);
-
-        p += 1;
-    }
-
-    store_gemm_row_opt(alpha, beta, c, a_row0, c0_lo, c0_hi);
-    store_gemm_row_opt(alpha, beta, c, a_row1, c1_lo, c1_hi);
-    store_gemm_row_opt(alpha, beta, c, a_row2, c2_lo, c2_hi);
-    store_gemm_row_opt(alpha, beta, c, a_row3, c3_lo, c3_hi);
+    store_gemm_row_bz(va, alpha, beta, c, a_row0, c0_lo, c0_hi);
+    store_gemm_row_bz(va, alpha, beta, c, a_row1, c1_lo, c1_hi);
+    store_gemm_row_bz(va, alpha, beta, c, a_row2, c2_lo, c2_hi);
+    store_gemm_row_bz(va, alpha, beta, c, a_row3, c3_lo, c3_hi);
 }
 
-/// AVX2 `f64x4` register-blocked 4x8 microkernel batched 8x8 GEMM (zero spills, 0 `ud2`).
+#[inline(always)]
+fn gemm_panel_4x8_bg(
+    va: f64x4,
+    vb: f64x4,
+    alpha: f64,
+    beta: f64,
+    a: &[f64],
+    b: &[f64],
+    c: &mut [f64],
+    off: usize,
+    r0: usize,
+)
+    requires {
+        (off % 64 ≡ 0)
+        × (off + 64 ≤ length c.old)
+        × (length a.now ≡ length c.old)
+        × (length b.now ≡ length c.old)
+        × (r0 + 4 ≤ 8)
+        × (specs.eq beta specs.zero64 ≡ false)
+        × ((l : ℕ) → l < 4 → specs.lane_f64 va l ≡ alpha)
+        × ((l : ℕ) → l < 4 → specs.lane_f64 vb l ≡ beta)
+    }
+    ensures len { length c.new ≡ length c.old }
+    ensures written {
+        (dr : ℕ) → (col : ℕ) → dr < 4 → col < 8 →
+            specs.clane_f64 c.new (off + (r0 + dr) * 8 + col)
+            ≡ specs.gemm_elem_fma alpha beta a.now b.now c.old (off + (r0 + dr) * 8 + col)
+    }
+    ensures outside {
+        (k : ℕ) → (k < off + r0 * 8) ⊎ (off + (r0 + 4) * 8 ≤ k) →
+            specs.lane_f64 c.new k ≡ specs.lane_f64 c.old k
+    }
+{
+    let (c0_lo, c0_hi, c1_lo, c1_hi, c2_lo, c2_hi, c3_lo, c3_hi) = gemm_panel_4x8_acc(a, b, off, r0);
+    let a_row0 = off + r0 * 8;
+    let a_row1 = off + (r0 + 1) * 8;
+    let a_row2 = off + (r0 + 2) * 8;
+    let a_row3 = off + (r0 + 3) * 8;
+    store_gemm_row_bg(va, vb, alpha, beta, c, a_row0, c0_lo, c0_hi);
+    store_gemm_row_bg(va, vb, alpha, beta, c, a_row1, c1_lo, c1_hi);
+    store_gemm_row_bg(va, vb, alpha, beta, c, a_row2, c2_lo, c2_hi);
+    store_gemm_row_bg(va, vb, alpha, beta, c, a_row3, c3_lo, c3_hi);
+}
+
+/// AVX2 `f64x4` register-blocked 4x8 microkernel batched 8x8 GEMM with hoisted `beta == 0` guard (0 spills, 0 `ud2`).
 #[inline(never)]
 pub fn batched_gemm_8x8_f64_opt(
     alpha: f64,
@@ -411,11 +477,21 @@ pub fn batched_gemm_8x8_f64_opt(
     }
 {
     let total = c.len();
+    let va = f64x4::splat(alpha);
     let mut off: usize = 0;
-    'gemm_opt_batch: while off < total {
-        gemm_panel_4x8_opt(alpha, beta, a, b, c, off, 0);
-        gemm_panel_4x8_opt(alpha, beta, a, b, c, off, 4);
-        off += 64;
+    if beta == 0.0 {
+        'gemm_opt_batch_z: while off < total {
+            gemm_panel_4x8_bz(va, alpha, beta, a, b, c, off, 0);
+            gemm_panel_4x8_bz(va, alpha, beta, a, b, c, off, 4);
+            off += 64;
+        }
+    } else {
+        let vb = f64x4::splat(beta);
+        'gemm_opt_batch_g: while off < total {
+            gemm_panel_4x8_bg(va, vb, alpha, beta, a, b, c, off, 0);
+            gemm_panel_4x8_bg(va, vb, alpha, beta, a, b, c, off, 4);
+            off += 64;
+        }
     }
 }
 
@@ -423,53 +499,46 @@ pub fn batched_gemm_8x8_f64_opt(
 // 3. BLAS1 f64 dot product (`blas_dot_f64_base` and `blas_dot_f64_opt`)
 // ============================================================================
 
-/// Sequential BLAS1 f64 dot product matching `KokkosBlas::dot` on `Kokkos::Serial` (0 ULP).
+/// Sequential BLAS1 f64 dot product matching `KokkosBlas::dot` on `Kokkos::Serial` (0 ULP; reuses `dsp_core::dot_seq64`).
 #[inline(never)]
 pub fn blas_dot_f64_base(x: &[f64], y: &[f64]) -> f64
     requires { length x.now ≡ length y.now }
-    ensures { canonicalize result ≡ specs.dot_seq_f64 x.now y.now (length x.now) }
+    ensures { canonicalize result ≡ specs.dot_seq64 x.now y.now (length x.now) }
 {
-    let n = x.len();
-    let mut sum: f64 = 0.0;
-    let mut i: usize = 0;
-    'dot_base_loop: while i < n {
-        sum = add64(sum, mul64(x[i], y[i]));
-        i += 1;
-    }
-    sum
+    dot_seq64(x, y, x.len())
 }
 
 /// AVX2 4-way `f64x4` SIMD FMA dot product (16 doubles/iter + 4-wide cleanup + scalar FMA tail).
 #[inline(never)]
 pub fn blas_dot_f64_opt(x: &[f64], y: &[f64]) -> f64
     requires { length x.now ≡ length y.now }
-    ensures { canonicalize result ≡ specs.dot_opt_f64 x.now y.now (length x.now) }
+    ensures { canonicalize result ≡ specs.kk_dot_opt_f64 x.now y.now (length x.now) }
 {
     let n = x.len();
     let limit16 = n - (n % 16);
     let limit4 = n - (n % 4);
-    let mut v0 = splat_f64x4(0.0);
-    let mut v1 = splat_f64x4(0.0);
-    let mut v2 = splat_f64x4(0.0);
-    let mut v3 = splat_f64x4(0.0);
+    let mut v0 = f64x4::splat(0.0);
+    let mut v1 = f64x4::splat(0.0);
+    let mut v2 = f64x4::splat(0.0);
+    let mut v3 = f64x4::splat(0.0);
     let mut i: usize = 0;
     'dot_opt_vec16: while i < limit16 {
-        v0 = fma_f64x4(load_f64x4(x, i), load_f64x4(y, i), v0);
-        v1 = fma_f64x4(load_f64x4(x, i + 4), load_f64x4(y, i + 4), v1);
-        v2 = fma_f64x4(load_f64x4(x, i + 8), load_f64x4(y, i + 8), v2);
-        v3 = fma_f64x4(load_f64x4(x, i + 12), load_f64x4(y, i + 12), v3);
+        v0 = fir_mac_fma_f64x4(v0, load_f64x4(x, i), load_f64x4(y, i));
+        v1 = fir_mac_fma_f64x4(v1, load_f64x4(x, i + 4), load_f64x4(y, i + 4));
+        v2 = fir_mac_fma_f64x4(v2, load_f64x4(x, i + 8), load_f64x4(y, i + 8));
+        v3 = fir_mac_fma_f64x4(v3, load_f64x4(x, i + 12), load_f64x4(y, i + 12));
         i += 16;
     }
-    let v01 = add_f64x4(v0, v1);
-    let v23 = add_f64x4(v2, v3);
-    let mut v_sum = add_f64x4(v01, v23);
+    let v01 = v0 + v1;
+    let v23 = v2 + v3;
+    let mut v_sum = v01 + v23;
     'dot_opt_vec4: while i < limit4 {
-        v_sum = fma_f64x4(load_f64x4(x, i), load_f64x4(y, i), v_sum);
+        v_sum = fir_mac_fma_f64x4(v_sum, load_f64x4(x, i), load_f64x4(y, i));
         i += 4;
     }
-    let mut acc = hsum_f64x4(v_sum);
+    let mut acc = hsum4_f64x4(v_sum);
     'dot_opt_tail: while i < n {
-        acc = x[i].mul_add(y[i], acc);
+        acc = fir_mac_fma64(acc, x[i], y[i]);
         i += 1;
     }
     acc
@@ -505,7 +574,7 @@ pub fn blas_axpby_f64_base(alpha: f64, x: &[f64], beta: f64, y: &mut [f64])
     }
 }
 
-/// AVX2 2x-unrolled `f64x4` SIMD FMA `y = fma(alpha, x, beta * y)` with NaN-safe `beta == 0` guard.
+/// AVX2 4x-unrolled `f64x4` SIMD FMA `y = fma(alpha, x, beta * y)` (16 doubles/iter, load-before-store).
 #[inline(never)]
 pub fn blas_axpby_f64_opt(alpha: f64, x: &[f64], beta: f64, y: &mut [f64])
     requires { length x.now ≡ length y.old }
@@ -517,16 +586,25 @@ pub fn blas_axpby_f64_opt(alpha: f64, x: &[f64], beta: f64, y: &mut [f64])
     }
 {
     let n = x.len();
-    let va = splat_f64x4(alpha);
+    let limit16 = n - (n % 16);
+    let limit4 = n - (n % 4);
+    let va = f64x4::splat(alpha);
     let mut i: usize = 0;
     if beta == 0.0 {
-        'axpby_opt_z2: while n - i >= 8 {
-            store_f64x4(y, i, mul_f64x4(va, load_f64x4(x, i)));
-            store_f64x4(y, i + 4, mul_f64x4(va, load_f64x4(x, i + 4)));
-            i += 8;
+        'axpby_opt_z4: while i < limit16 {
+            let r0 = va * load_f64x4(x, i);
+            let r1 = va * load_f64x4(x, i + 4);
+            let r2 = va * load_f64x4(x, i + 8);
+            let r3 = va * load_f64x4(x, i + 12);
+            store_f64x4(y, i, r0);
+            store_f64x4(y, i + 4, r1);
+            store_f64x4(y, i + 8, r2);
+            store_f64x4(y, i + 12, r3);
+            i += 16;
         }
-        'axpby_opt_z1: while n - i >= 4 {
-            store_f64x4(y, i, mul_f64x4(va, load_f64x4(x, i)));
+        'axpby_opt_z1: while i < limit4 {
+            let r0 = va * load_f64x4(x, i);
+            store_f64x4(y, i, r0);
             i += 4;
         }
         'axpby_opt_zt: while i < n {
@@ -534,24 +612,166 @@ pub fn blas_axpby_f64_opt(alpha: f64, x: &[f64], beta: f64, y: &mut [f64])
             i += 1;
         }
     } else {
-        let vb = splat_f64x4(beta);
-        'axpby_opt_g2: while n - i >= 8 {
-            let y0 = mul_f64x4(vb, load_f64x4(y, i));
-            store_f64x4(y, i, fma_f64x4(va, load_f64x4(x, i), y0));
-            let y1 = mul_f64x4(vb, load_f64x4(y, i + 4));
-            store_f64x4(y, i + 4, fma_f64x4(va, load_f64x4(x, i + 4), y1));
-            i += 8;
+        let vb = f64x4::splat(beta);
+        'axpby_opt_g4: while i < limit16 {
+            let y0 = load_f64x4(y, i);
+            let y1 = load_f64x4(y, i + 4);
+            let y2 = load_f64x4(y, i + 8);
+            let y3 = load_f64x4(y, i + 12);
+            let x0 = load_f64x4(x, i);
+            let x1 = load_f64x4(x, i + 4);
+            let x2 = load_f64x4(x, i + 8);
+            let x3 = load_f64x4(x, i + 12);
+            let r0 = fir_mac_fma_f64x4(vb * y0, va, x0);
+            let r1 = fir_mac_fma_f64x4(vb * y1, va, x1);
+            let r2 = fir_mac_fma_f64x4(vb * y2, va, x2);
+            let r3 = fir_mac_fma_f64x4(vb * y3, va, x3);
+            store_f64x4(y, i, r0);
+            store_f64x4(y, i + 4, r1);
+            store_f64x4(y, i + 8, r2);
+            store_f64x4(y, i + 12, r3);
+            i += 16;
         }
-        'axpby_opt_g1: while n - i >= 4 {
-            let y0 = mul_f64x4(vb, load_f64x4(y, i));
-            store_f64x4(y, i, fma_f64x4(va, load_f64x4(x, i), y0));
+        'axpby_opt_g1: while i < limit4 {
+            let y0 = load_f64x4(y, i);
+            let x0 = load_f64x4(x, i);
+            let r0 = fir_mac_fma_f64x4(vb * y0, va, x0);
+            store_f64x4(y, i, r0);
             i += 4;
         }
         'axpby_opt_gt: while i < n {
-            y[i] = alpha.mul_add(x[i], mul64(beta, y[i]));
+            y[i] = fir_mac_fma64(mul64(beta, y[i]), alpha, x[i]);
             i += 1;
         }
     }
+}
+
+// ============================================================================
+// 5. BLAS1 f64 nrm2 (`blas_nrm2_f64_base` and `blas_nrm2_f64_opt`)
+// ============================================================================
+
+/// Sequential BLAS1 f64 Euclidean 2-norm matching `KokkosBlas::nrm2` on `Kokkos::Serial`
+/// (0 ULP; reuses `dsp_core::self_dot64` and `dsp_core::sqrt64_total`).
+#[inline(never)]
+pub fn blas_nrm2_f64_base(x: &[f64]) -> f64
+    ensures { canonicalize result ≡ specs.kk_nrm2_base_f64 x.now (length x.now) }
+{
+    sqrt64_total(self_dot64(x, x.len()))
+}
+
+/// AVX2 4-way `f64x4` SIMD FMA Euclidean 2-norm (16 doubles/iter, single load stream).
+#[inline(never)]
+pub fn blas_nrm2_f64_opt(x: &[f64]) -> f64
+    ensures { canonicalize result ≡ specs.kk_nrm2_opt_f64 x.now (length x.now) }
+{
+    let n = x.len();
+    let limit16 = n - (n % 16);
+    let limit4 = n - (n % 4);
+    let mut v0 = f64x4::splat(0.0);
+    let mut v1 = f64x4::splat(0.0);
+    let mut v2 = f64x4::splat(0.0);
+    let mut v3 = f64x4::splat(0.0);
+    let mut i: usize = 0;
+    'nrm2_opt_vec16: while i < limit16 {
+        let x0 = load_f64x4(x, i);
+        let x1 = load_f64x4(x, i + 4);
+        let x2 = load_f64x4(x, i + 8);
+        let x3 = load_f64x4(x, i + 12);
+        v0 = fir_mac_fma_f64x4(v0, x0, x0);
+        v1 = fir_mac_fma_f64x4(v1, x1, x1);
+        v2 = fir_mac_fma_f64x4(v2, x2, x2);
+        v3 = fir_mac_fma_f64x4(v3, x3, x3);
+        i += 16;
+    }
+    let v01 = v0 + v1;
+    let v23 = v2 + v3;
+    let mut v_sum = v01 + v23;
+    'nrm2_opt_vec4: while i < limit4 {
+        let x0 = load_f64x4(x, i);
+        v_sum = fir_mac_fma_f64x4(v_sum, x0, x0);
+        i += 4;
+    }
+    let mut acc = hsum4_f64x4(v_sum);
+    'nrm2_opt_tail: while i < n {
+        let v = x[i];
+        acc = fir_mac_fma64(acc, v, v);
+        i += 1;
+    }
+    sqrt64_total(acc)
+}
+
+// ============================================================================
+// 6. BLAS1 f64 iamax (`blas_iamax_f64_base` and `blas_iamax_f64_opt`)
+// ============================================================================
+
+/// Scalar 1-based BLAS `idamax` / `KokkosBlas::iamax` (returns `0` on empty, smallest 1-based index on ties).
+#[inline(never)]
+pub fn blas_iamax_f64_base(x: &[f64]) -> usize
+    ensures { result ≡ specs.kk_iamax_spec x.now (length x.now) }
+{
+    let n = x.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut best_val = x[0].abs();
+    let mut best_idx: usize = 0;
+    let mut i: usize = 1;
+    'iamax_base_loop: while i < n {
+        let v = x[i].abs();
+        if best_val < v {
+            best_val = v;
+            best_idx = i;
+        }
+        i += 1;
+    }
+    best_idx + 1
+}
+
+/// Single-pass 16-wide AVX2 block-skipping `iamax`: bit-exact with `blas_iamax_f64_base`
+/// on ALL IEEE-754 inputs (including ties, `±0.0`, `±inf`, and NaNs).
+#[inline(never)]
+pub fn blas_iamax_f64_opt(x: &[f64]) -> usize
+    ensures { result ≡ specs.kk_iamax_spec x.now (length x.now) }
+{
+    let n = x.len();
+    if n == 0 {
+        return 0;
+    }
+    let mut best_val = x[0].abs();
+    let mut best_idx: usize = 0;
+    let mut v_best = f64x4::splat(best_val);
+    let mut i: usize = 1;
+    let limit16 = if n >= 17 { 1 + ((n - 1) / 16) * 16 } else { 1 };
+    'iamax_opt_vec16: while i < limit16 {
+        let m0 = v_best.simd_lt(load_f64x4(x, i).abs());
+        let m1 = v_best.simd_lt(load_f64x4(x, i + 4).abs());
+        let m2 = v_best.simd_lt(load_f64x4(x, i + 8).abs());
+        let m3 = v_best.simd_lt(load_f64x4(x, i + 12).abs());
+        let any_hit = ((m0 | m1) | (m2 | m3)).any();
+        if any_hit {
+            let block_end = i + 16;
+            let mut k: usize = i;
+            'iamax_opt_hit: while k < block_end {
+                let v = x[k].abs();
+                if best_val < v {
+                    best_val = v;
+                    best_idx = k;
+                }
+                k += 1;
+            }
+            v_best = f64x4::splat(best_val);
+        }
+        i += 16;
+    }
+    'iamax_opt_tail: while i < n {
+        let v = x[i].abs();
+        if best_val < v {
+            best_val = v;
+            best_idx = i;
+        }
+        i += 1;
+    }
+    best_idx + 1
 }
 
 // ============================================================================
@@ -563,7 +783,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_blas_dot_and_axpby_all_tails()
+    fn test_blas_dot_axpby_nrm2_iamax_all_tails()
         panics_only_if { ⊤ }
     {
         let mut x_buf = [0.0f64; 37];
@@ -573,8 +793,8 @@ mod tests {
             x_buf[i] = f;
             y_init[i] = sub64(1.5, mul64(i as f64, 0.125));
         }
-        let lens: [usize; 11] = [0, 1, 3, 4, 5, 7, 8, 15, 16, 17, 37];
-        for li in 0..11 {
+        let lens: [usize; 12] = [0, 1, 3, 4, 5, 7, 8, 15, 16, 17, 33, 37];
+        for li in 0..12 {
             let len = lens[li];
             assert!(len <= 37);
             let x = x_buf.split_at(len).0;
@@ -582,8 +802,15 @@ mod tests {
 
             let db = blas_dot_f64_base(x, y0);
             let do_ = blas_dot_f64_opt(x, y0);
-            let diff = sub64(db, do_).abs();
-            assert!(diff <= 1e-12);
+            assert!(sub64(db, do_).abs() <= 1e-12);
+
+            let nb = blas_nrm2_f64_base(x);
+            let no = blas_nrm2_f64_opt(x);
+            assert!(sub64(nb, no).abs() <= 1e-12);
+
+            let ib = blas_iamax_f64_base(x);
+            let io = blas_iamax_f64_opt(x);
+            assert_eq!(ib, io);
 
             let mut yb_buf = y_init;
             let mut yo_buf = y_init;
@@ -602,6 +829,20 @@ mod tests {
                 assert_eq!(zb_buf[k].to_bits(), zo_buf[k].to_bits());
             }
         }
+
+        // Tie-breaking & NaN edge cases for iamax
+        let ties: [f64; 20] = [
+            1.0, -5.0, 2.0, 5.0, -5.0, 0.0, 1.0, 2.0, 3.0, 4.0,
+            5.0, -5.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5.0, -6.0, 6.0,
+        ];
+        assert_eq!(blas_iamax_f64_base(&ties[..]), 19);
+        assert_eq!(blas_iamax_f64_opt(&ties[..]), 19);
+        let with_nan: [f64; 18] = [
+            1.0, f64::NAN, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0,
+            10.0, 11.0, 12.0, 13.0, 14.0, 15.0, -20.0, 20.0,
+        ];
+        assert_eq!(blas_iamax_f64_base(&with_nan[..]), 17);
+        assert_eq!(blas_iamax_f64_opt(&with_nan[..]), 17);
     }
 
     #[test]
@@ -629,6 +870,15 @@ mod tests {
         for r in 0..5 {
             assert!(sub64(yb[r], yo[r]).abs() <= 1e-12);
         }
+
+        // beta == 0.0 NaN-safe overwrite
+        let mut zb: [f64; 5] = [f64::NAN; 5];
+        let mut zo: [f64; 5] = [f64::NAN; 5];
+        spmv_csr_f64_base(&row_map[..], &entries[..], &values[..], 1.25, &x[..], 0.0, &mut zb[..]);
+        spmv_csr_f64_opt(&row_map[..], &entries[..], &values[..], 1.25, &x[..], 0.0, &mut zo[..]);
+        for r in 0..5 {
+            assert!(sub64(zb[r], zo[r]).abs() <= 1e-12);
+        }
     }
 
     #[test]
@@ -648,6 +898,15 @@ mod tests {
         batched_gemm_8x8_f64_opt(1.5, &a[..], &b[..], -0.25, &mut co[..]);
         for k in 0..128 {
             assert!(sub64(cb[k], co[k]).abs() <= 1e-12);
+        }
+
+        // beta == 0.0 NaN-safe overwrite
+        let mut zb = [f64::NAN; 128];
+        let mut zo = [f64::NAN; 128];
+        batched_gemm_8x8_f64_base(1.5, &a[..], &b[..], 0.0, &mut zb[..]);
+        batched_gemm_8x8_f64_opt(1.5, &a[..], &b[..], 0.0, &mut zo[..]);
+        for k in 0..128 {
+            assert!(sub64(zb[k], zo[k]).abs() <= 1e-12);
         }
     }
 }

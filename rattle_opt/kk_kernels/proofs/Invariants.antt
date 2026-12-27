@@ -4,15 +4,15 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
 from Rattle.kk_kernels.crate.given use
     batched_gemm_8x8_f64_base-given, batched_gemm_8x8_f64_opt-given, blas_axpby_f64_base-given,
-    blas_axpby_f64_opt-given, blas_dot_f64_base-given, blas_dot_f64_opt-given,
-    gemm_panel_4x8_opt-given, spmv_csr_f64_base-given, spmv_csr_f64_opt-given
+    blas_axpby_f64_opt-given, blas_dot_f64_opt-given, blas_iamax_f64_base-given,
+    blas_iamax_f64_opt-given, blas_nrm2_f64_opt-given, gemm_panel_4x8_acc-given,
+    spmv_csr_f64_base-given, spmv_csr_f64_opt-given, spmv_row_dot_opt-given
 from Rattle.kk_kernels.specs use
-    axpby_fma64, axpby_nofma64, clane_f64, dot_combine4_fma, dot_lane16_fma, dot_lane4_fma,
-    dot_seq_f64, dot_tail_fma, gemm_dot_fma, gemm_dot_nofma, gemm_elem_fma, gemm_elem_nofma,
-    lane_f64, spmv_lane4_nofma, spmv_lane8_fma, spmv_opt_lane4, spmv_row_base_f64, spmv_row_opt_f64,
-    spmv_tail_fma, spmv_tail_nofma, u32_at
-from RattleIeee.Arithmetic use add
-from RattleIeee.Float use Float, binary64, canonicalize
+    axpby_fma64, axpby_nofma64, clane_f64, gemm_dot_fma, gemm_dot_nofma, gemm_elem_fma,
+    gemm_elem_nofma, hsum4_f64, kk_dot_combine4_fma, kk_dot_lane16_fma, kk_dot_lane4_fma,
+    kk_dot_tail_fma, kk_iamax_scan, lane_f64, spmv_hsum4_fma, spmv_lane4_fma, spmv_lane4_nofma,
+    spmv_row_base_f64, spmv_row_opt_f64, spmv_tail_fma, spmv_tail_nofma, u32_at
+from RattleIeee.Float use Float, canonicalize
 from native.List use length
 from std.List use List
 from std.Path use ◌≡◌
@@ -82,31 +82,40 @@ spmv_csr_f64_base = record {
   spmv_base_tail-measure = λ now. now.jend - now.j;
 }
 
+abbrev pub spmv_row_dot_opt {𝓁} : spmv_row_dot_opt-given {𝓁, _}
+spmv_row_dot_opt = record {
+  spmv_dot_vec4 = λ now.
+    let blk = (now.j - now.jbeg) / 4 in
+    (now.jbeg ≤ now.j)
+    × (now.j ≤ now.j4)
+    × ((now.j - now.jbeg) % 4 ≡ 0)
+    × (canonicalize now.s0 ≡ spmv_lane4_fma now.entries.now now.values.now now.x.now now.jbeg 0 blk)
+    × (canonicalize now.s1 ≡ spmv_lane4_fma now.entries.now now.values.now now.x.now now.jbeg 1 blk)
+    × (canonicalize now.s2 ≡ spmv_lane4_fma now.entries.now now.values.now now.x.now now.jbeg 2 blk)
+    × (canonicalize now.s3 ≡ spmv_lane4_fma now.entries.now now.values.now now.x.now now.jbeg 3 blk);
+  spmv_dot_vec4-measure = λ now. now.j4 - now.j;
+  spmv_dot_tail = λ now.
+    (now.j4 ≤ now.j)
+    × (now.j ≤ now.jend)
+    × (canonicalize now.sum
+       ≡ spmv_tail_fma now.entries.now now.values.now now.x.now
+           (spmv_hsum4_fma now.entries.now now.values.now now.x.now now.jbeg ((now.jend - now.jbeg) / 4))
+           now.j4 (now.j - now.j4));
+  spmv_dot_tail-measure = λ now. now.jend - now.j;
+}
+
 abbrev pub spmv_csr_f64_opt {𝓁} : spmv_csr_f64_opt-given {𝓁, _}
 spmv_csr_f64_opt = record {
-  spmv_opt_row = λ now.
+  spmv_opt_row_z = λ now.
     SpmvRowInv spmv_row_opt_f64
       now.row_map.now now.entries.now now.values.now now.x.now now.alpha now.beta
       now.args.y.old now.y.old now.r now.nrows;
-  spmv_opt_row-measure = λ now. now.nrows - now.r;
-  spmv_opt_vec8 = λ now.
-    (now.blk ≤ now.b8)
-    × (now.j ≡ now.jbeg + now.blk * 8)
-    × ((l : ℕ) → l < 4 → clane_f64 now.v_acc0 l ≡ spmv_lane8_fma now.entries.now now.values.now now.x.now now.jbeg l now.blk)
-    × ((l : ℕ) → l < 4 → clane_f64 now.v_acc1 l ≡ spmv_lane8_fma now.entries.now now.values.now now.x.now now.jbeg (l + 4) now.blk);
-  spmv_opt_vec8-measure = λ now. now.b8 - now.blk;
-  spmv_opt_tail = λ now.
-    let j4 = now.jbeg + ((now.jend - now.jbeg) / 4) * 4 in
-    let a0 = spmv_opt_lane4 now.entries.now now.values.now now.x.now now.jbeg now.jend 0 in
-    let a1 = spmv_opt_lane4 now.entries.now now.values.now now.x.now now.jbeg now.jend 1 in
-    let a2 = spmv_opt_lane4 now.entries.now now.values.now now.x.now now.jbeg now.jend 2 in
-    let a3 = spmv_opt_lane4 now.entries.now now.values.now now.x.now now.jbeg now.jend 3 in
-    let sum0 = add binary64 (add binary64 a0 a1) (add binary64 a2 a3) in
-    (j4 ≤ now.j)
-    × (now.j ≤ now.jend)
-    × (canonicalize now.sum
-       ≡ spmv_tail_fma now.entries.now now.values.now now.x.now sum0 j4 (now.j - j4));
-  spmv_opt_tail-measure = λ now. now.jend - now.j;
+  spmv_opt_row_z-measure = λ now. now.nrows - now.r;
+  spmv_opt_row_g = λ now.
+    SpmvRowInv spmv_row_opt_f64
+      now.row_map.now now.entries.now now.values.now now.x.now now.alpha now.beta
+      now.args.y.old now.y.old now.r now.nrows;
+  spmv_opt_row_g-measure = λ now. now.nrows - now.r;
 }
 
 -- ============================================================================
@@ -141,8 +150,8 @@ batched_gemm_8x8_f64_base = record {
   gemm_base_k-measure = λ now. 8 - now.p;
 }
 
-abbrev pub gemm_panel_4x8_opt {𝓁} : gemm_panel_4x8_opt-given {𝓁, _}
-gemm_panel_4x8_opt = record {
+abbrev pub gemm_panel_4x8_acc {𝓁} : gemm_panel_4x8_acc-given {𝓁, _}
+gemm_panel_4x8_acc = record {
   gemm_panel_k = λ now.
     (now.p ≤ 8)
     × ((l : ℕ) → l < 4 → clane_f64 now.c0_lo l ≡ gemm_dot_fma now.a.now now.b.now now.off now.r0 l now.p)
@@ -158,33 +167,29 @@ gemm_panel_4x8_opt = record {
 
 abbrev pub batched_gemm_8x8_f64_opt {𝓁} : batched_gemm_8x8_f64_opt-given {𝓁, _}
 batched_gemm_8x8_f64_opt = record {
-  gemm_opt_batch = λ now.
+  gemm_opt_batch_z = λ now.
     GemmBatchInv gemm_elem_fma
       now.alpha now.beta now.a.now now.b.now now.args.c.old now.c.old now.off now.total;
-  gemm_opt_batch-measure = λ now. now.total - now.off;
+  gemm_opt_batch_z-measure = λ now. now.total - now.off;
+  gemm_opt_batch_g = λ now.
+    GemmBatchInv gemm_elem_fma
+      now.alpha now.beta now.a.now now.b.now now.args.c.old now.c.old now.off now.total;
+  gemm_opt_batch_g-measure = λ now. now.total - now.off;
 }
 
 -- ============================================================================
--- 3. BLAS1 f64 dot product invariants
+-- 3. BLAS1 f64 dot & nrm2 invariants
 -- ============================================================================
-
-abbrev pub blas_dot_f64_base {𝓁} : blas_dot_f64_base-given {𝓁, _}
-blas_dot_f64_base = record {
-  dot_base_loop = λ now.
-    (now.i ≤ now.n)
-    × (canonicalize now.sum ≡ dot_seq_f64 now.x.now now.y.now now.i);
-  dot_base_loop-measure = λ now. now.n - now.i;
-}
 
 abbrev pub blas_dot_f64_opt {𝓁} : blas_dot_f64_opt-given {𝓁, _}
 blas_dot_f64_opt = record {
   dot_opt_vec16 = λ now.
     (now.i ≤ now.limit16)
     × (now.i % 16 ≡ 0)
-    × ((l : ℕ) → l < 4 → clane_f64 now.v0 l ≡ dot_lane16_fma now.x.now now.y.now l (now.i / 16))
-    × ((l : ℕ) → l < 4 → clane_f64 now.v1 l ≡ dot_lane16_fma now.x.now now.y.now (4 + l) (now.i / 16))
-    × ((l : ℕ) → l < 4 → clane_f64 now.v2 l ≡ dot_lane16_fma now.x.now now.y.now (8 + l) (now.i / 16))
-    × ((l : ℕ) → l < 4 → clane_f64 now.v3 l ≡ dot_lane16_fma now.x.now now.y.now (12 + l) (now.i / 16));
+    × ((l : ℕ) → l < 4 → clane_f64 now.v0 l ≡ kk_dot_lane16_fma now.x.now now.y.now l (now.i / 16))
+    × ((l : ℕ) → l < 4 → clane_f64 now.v1 l ≡ kk_dot_lane16_fma now.x.now now.y.now (4 + l) (now.i / 16))
+    × ((l : ℕ) → l < 4 → clane_f64 now.v2 l ≡ kk_dot_lane16_fma now.x.now now.y.now (8 + l) (now.i / 16))
+    × ((l : ℕ) → l < 4 → clane_f64 now.v3 l ≡ kk_dot_lane16_fma now.x.now now.y.now (12 + l) (now.i / 16));
   dot_opt_vec16-measure = λ now. now.limit16 - now.i;
   dot_opt_vec4 = λ now.
     (now.limit16 ≤ now.i)
@@ -192,22 +197,56 @@ blas_dot_f64_opt = record {
     × (now.i % 4 ≡ 0)
     × ((l : ℕ) → l < 4 →
         clane_f64 now.v_sum l
-        ≡ dot_lane4_fma now.x.now now.y.now
-            (dot_combine4_fma now.x.now now.y.now (now.n / 16) l)
+        ≡ kk_dot_lane4_fma now.x.now now.y.now
+            (kk_dot_combine4_fma now.x.now now.y.now (now.n / 16) l)
             now.limit16 l ((now.i - now.limit16) / 4));
   dot_opt_vec4-measure = λ now. now.limit4 - now.i;
   dot_opt_tail = λ now.
     let b16 = now.n / 16 in
     let b4 = (now.n - now.limit16) / 4 in
-    let a0 = dot_lane4_fma now.x.now now.y.now (dot_combine4_fma now.x.now now.y.now b16 0) now.limit16 0 b4 in
-    let a1 = dot_lane4_fma now.x.now now.y.now (dot_combine4_fma now.x.now now.y.now b16 1) now.limit16 1 b4 in
-    let a2 = dot_lane4_fma now.x.now now.y.now (dot_combine4_fma now.x.now now.y.now b16 2) now.limit16 2 b4 in
-    let a3 = dot_lane4_fma now.x.now now.y.now (dot_combine4_fma now.x.now now.y.now b16 3) now.limit16 3 b4 in
-    let hsum = add binary64 (add binary64 a0 a1) (add binary64 a2 a3) in
+    let a0 = kk_dot_lane4_fma now.x.now now.y.now (kk_dot_combine4_fma now.x.now now.y.now b16 0) now.limit16 0 b4 in
+    let a1 = kk_dot_lane4_fma now.x.now now.y.now (kk_dot_combine4_fma now.x.now now.y.now b16 1) now.limit16 1 b4 in
+    let a2 = kk_dot_lane4_fma now.x.now now.y.now (kk_dot_combine4_fma now.x.now now.y.now b16 2) now.limit16 2 b4 in
+    let a3 = kk_dot_lane4_fma now.x.now now.y.now (kk_dot_combine4_fma now.x.now now.y.now b16 3) now.limit16 3 b4 in
+    let hsum = hsum4_f64 a0 a1 a2 a3 in
     (now.limit4 ≤ now.i)
     × (now.i ≤ now.n)
-    × (canonicalize now.acc ≡ dot_tail_fma now.x.now now.y.now hsum now.limit4 (now.i - now.limit4));
+    × (canonicalize now.acc ≡ kk_dot_tail_fma now.x.now now.y.now hsum now.limit4 (now.i - now.limit4));
   dot_opt_tail-measure = λ now. now.n - now.i;
+}
+
+abbrev pub blas_nrm2_f64_opt {𝓁} : blas_nrm2_f64_opt-given {𝓁, _}
+blas_nrm2_f64_opt = record {
+  nrm2_opt_vec16 = λ now.
+    (now.i ≤ now.limit16)
+    × (now.i % 16 ≡ 0)
+    × ((l : ℕ) → l < 4 → clane_f64 now.v0 l ≡ kk_dot_lane16_fma now.x.now now.x.now l (now.i / 16))
+    × ((l : ℕ) → l < 4 → clane_f64 now.v1 l ≡ kk_dot_lane16_fma now.x.now now.x.now (4 + l) (now.i / 16))
+    × ((l : ℕ) → l < 4 → clane_f64 now.v2 l ≡ kk_dot_lane16_fma now.x.now now.x.now (8 + l) (now.i / 16))
+    × ((l : ℕ) → l < 4 → clane_f64 now.v3 l ≡ kk_dot_lane16_fma now.x.now now.x.now (12 + l) (now.i / 16));
+  nrm2_opt_vec16-measure = λ now. now.limit16 - now.i;
+  nrm2_opt_vec4 = λ now.
+    (now.limit16 ≤ now.i)
+    × (now.i ≤ now.limit4)
+    × (now.i % 4 ≡ 0)
+    × ((l : ℕ) → l < 4 →
+        clane_f64 now.v_sum l
+        ≡ kk_dot_lane4_fma now.x.now now.x.now
+            (kk_dot_combine4_fma now.x.now now.x.now (now.n / 16) l)
+            now.limit16 l ((now.i - now.limit16) / 4));
+  nrm2_opt_vec4-measure = λ now. now.limit4 - now.i;
+  nrm2_opt_tail = λ now.
+    let b16 = now.n / 16 in
+    let b4 = (now.n - now.limit16) / 4 in
+    let a0 = kk_dot_lane4_fma now.x.now now.x.now (kk_dot_combine4_fma now.x.now now.x.now b16 0) now.limit16 0 b4 in
+    let a1 = kk_dot_lane4_fma now.x.now now.x.now (kk_dot_combine4_fma now.x.now now.x.now b16 1) now.limit16 1 b4 in
+    let a2 = kk_dot_lane4_fma now.x.now now.x.now (kk_dot_combine4_fma now.x.now now.x.now b16 2) now.limit16 2 b4 in
+    let a3 = kk_dot_lane4_fma now.x.now now.x.now (kk_dot_combine4_fma now.x.now now.x.now b16 3) now.limit16 3 b4 in
+    let hsum = hsum4_f64 a0 a1 a2 a3 in
+    (now.limit4 ≤ now.i)
+    × (now.i ≤ now.n)
+    × (canonicalize now.acc ≡ kk_dot_tail_fma now.x.now now.x.now hsum now.limit4 (now.i - now.limit4));
+  nrm2_opt_tail-measure = λ now. now.n - now.i;
 }
 
 -- ============================================================================
@@ -226,22 +265,68 @@ blas_axpby_f64_base = record {
 
 abbrev pub blas_axpby_f64_opt {𝓁} : blas_axpby_f64_opt-given {𝓁, _}
 blas_axpby_f64_opt = record {
-  axpby_opt_z2 = λ now.
-    AxpbyInv axpby_fma64 now.alpha now.beta now.x.now now.args.y.old now.y.old now.i now.n;
-  axpby_opt_z2-measure = λ now. now.n - now.i;
+  axpby_opt_z4 = λ now.
+    (now.i ≤ now.limit16)
+    × (now.i % 16 ≡ 0)
+    × AxpbyInv axpby_fma64 now.alpha now.beta now.x.now now.args.y.old now.y.old now.i now.n;
+  axpby_opt_z4-measure = λ now. now.limit16 - now.i;
   axpby_opt_z1 = λ now.
-    AxpbyInv axpby_fma64 now.alpha now.beta now.x.now now.args.y.old now.y.old now.i now.n;
-  axpby_opt_z1-measure = λ now. now.n - now.i;
+    (now.i ≤ now.limit4)
+    × (now.i % 4 ≡ 0)
+    × AxpbyInv axpby_fma64 now.alpha now.beta now.x.now now.args.y.old now.y.old now.i now.n;
+  axpby_opt_z1-measure = λ now. now.limit4 - now.i;
   axpby_opt_zt = λ now.
     AxpbyInv axpby_fma64 now.alpha now.beta now.x.now now.args.y.old now.y.old now.i now.n;
   axpby_opt_zt-measure = λ now. now.n - now.i;
-  axpby_opt_g2 = λ now.
-    AxpbyInv axpby_fma64 now.alpha now.beta now.x.now now.args.y.old now.y.old now.i now.n;
-  axpby_opt_g2-measure = λ now. now.n - now.i;
+  axpby_opt_g4 = λ now.
+    (now.i ≤ now.limit16)
+    × (now.i % 16 ≡ 0)
+    × AxpbyInv axpby_fma64 now.alpha now.beta now.x.now now.args.y.old now.y.old now.i now.n;
+  axpby_opt_g4-measure = λ now. now.limit16 - now.i;
   axpby_opt_g1 = λ now.
-    AxpbyInv axpby_fma64 now.alpha now.beta now.x.now now.args.y.old now.y.old now.i now.n;
-  axpby_opt_g1-measure = λ now. now.n - now.i;
+    (now.i ≤ now.limit4)
+    × (now.i % 4 ≡ 0)
+    × AxpbyInv axpby_fma64 now.alpha now.beta now.x.now now.args.y.old now.y.old now.i now.n;
+  axpby_opt_g1-measure = λ now. now.limit4 - now.i;
   axpby_opt_gt = λ now.
     AxpbyInv axpby_fma64 now.alpha now.beta now.x.now now.args.y.old now.y.old now.i now.n;
   axpby_opt_gt-measure = λ now. now.n - now.i;
+}
+
+-- ============================================================================
+-- 5. BLAS1 f64 iamax invariants
+-- ============================================================================
+
+abbrev pub blas_iamax_f64_base {𝓁} : blas_iamax_f64_base-given {𝓁, _}
+blas_iamax_f64_base = record {
+  iamax_base_loop = λ now.
+    (1 ≤ now.i)
+    × (now.i ≤ now.n)
+    × (now.best_idx < now.i)
+    × ((now.best_val, now.best_idx) ≡ kk_iamax_scan now.x.now (now.i - 1));
+  iamax_base_loop-measure = λ now. now.n - now.i;
+}
+
+abbrev pub blas_iamax_f64_opt {𝓁} : blas_iamax_f64_opt-given {𝓁, _}
+blas_iamax_f64_opt = record {
+  iamax_opt_vec16 = λ now.
+    (1 ≤ now.i)
+    × (now.i ≤ now.limit16)
+    × ((now.i - 1) % 16 ≡ 0)
+    × (now.best_idx < now.i)
+    × ((now.best_val, now.best_idx) ≡ kk_iamax_scan now.x.now (now.i - 1))
+    × ((l : ℕ) → l < 4 → lane_f64 now.v_best l ≡ now.best_val);
+  iamax_opt_vec16-measure = λ now. now.limit16 - now.i;
+  iamax_opt_hit = λ now.
+    (now.i ≤ now.k)
+    × (now.k ≤ now.block_end)
+    × (now.best_idx < now.k)
+    × ((now.best_val, now.best_idx) ≡ kk_iamax_scan now.x.now (now.k - 1));
+  iamax_opt_hit-measure = λ now. now.block_end - now.k;
+  iamax_opt_tail = λ now.
+    (1 ≤ now.i)
+    × (now.i ≤ now.n)
+    × (now.best_idx < now.i)
+    × ((now.best_val, now.best_idx) ≡ kk_iamax_scan now.x.now (now.i - 1));
+  iamax_opt_tail-measure = λ now. now.n - now.i;
 }

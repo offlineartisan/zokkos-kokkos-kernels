@@ -80,6 +80,20 @@ void kk_rattle_blas_axpby_f64_opt(double alpha,
                                   double beta,
                                   double* y_ptr, size_t y_len);
 
+// ============================================================================
+// 5. BLAS1 f64 nrm2: sqrt(sum_{i=0..n-1} x[i]^2)
+// ============================================================================
+double kk_rattle_blas_nrm2_f64_base(const double* x_ptr, size_t x_len);
+
+double kk_rattle_blas_nrm2_f64_opt(const double* x_ptr, size_t x_len);
+
+// ============================================================================
+// 6. BLAS1 f64 iamax: 1-based index of first maximum |x[i]| (0 when x_len == 0)
+// ============================================================================
+size_t kk_rattle_blas_iamax_f64_base(const double* x_ptr, size_t x_len);
+
+size_t kk_rattle_blas_iamax_f64_opt(const double* x_ptr, size_t x_len);
+
 #ifdef __cplusplus
 }
 #endif

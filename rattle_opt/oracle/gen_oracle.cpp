@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -254,6 +255,29 @@ void upstream_serial_axpby_f64(int n, double alpha, const double* __restrict__ x
   }
 }
 
+// Upstream KokkosBlas::nrm2 (f64, Kokkos::Serial):
+//   blas/impl/KokkosBlas1_nrm2_impl.hpp:44-50 -> sqrt(sum_i |x[i]|^2)
+double upstream_serial_nrm2_f64(int n, const double* __restrict__ x) {
+  double sum = 0.0;
+  for (int i = 0; i < n; ++i) {
+    const double v = std::abs(x[i]);
+    sum += v * v;
+  }
+  return std::sqrt(sum);
+}
+
+// Upstream KokkosBlas::iamax (f64, Kokkos::Serial, 1-based; 0 if empty):
+//   blas/impl/KokkosBlas1_iamax_impl.hpp:39-50
+uint64_t upstream_serial_iamax_f64(int n, const double* __restrict__ x) {
+  if (n <= 0) return 0ULL;
+  uint64_t lmaxloc = 1ULL;
+  for (int i = 0; i < n; ++i) {
+    const double val = std::abs(x[i]);
+    if (val > std::abs(x[lmaxloc - 1])) lmaxloc = static_cast<uint64_t>(i + 1);
+  }
+  return lmaxloc;
+}
+
 double median_ns(std::vector<double>& samples) {
   std::sort(samples.begin(), samples.end());
   const size_t n = samples.size();
@@ -365,6 +389,8 @@ int main(int argc, char** argv) {
   const double dot_ref = upstream_serial_dot_f64(BLAS_N, blas_x.data(), blas_y0.data());
   std::vector<double> axpby_y_ref = blas_y0;
   upstream_serial_axpby_f64(BLAS_N, BLAS_ALPHA, blas_x.data(), BLAS_BETA, axpby_y_ref.data());
+  const double nrm2_ref   = upstream_serial_nrm2_f64(BLAS_N, blas_x.data());
+  const uint64_t iamax_ref = upstream_serial_iamax_f64(BLAS_N, blas_x.data());
 
   // --- Dump binary fixtures ---
   const double spmv_params[2] = {SPMV_ALPHA, SPMV_BETA};
@@ -389,6 +415,8 @@ int main(int argc, char** argv) {
   write_bin(out_dir + "/in_blas_y0.bin", blas_y0.data(), blas_y0.size());
   write_bin(out_dir + "/ref_dot.bin", &dot_ref, 1);
   write_bin(out_dir + "/ref_axpby_y.bin", axpby_y_ref.data(), axpby_y_ref.size());
+  write_bin(out_dir + "/ref_nrm2.bin", &nrm2_ref, 1);
+  write_bin(out_dir + "/ref_iamax.bin", &iamax_ref, 1);
 
   // --- Print FNV-1a hashes of golden outputs ---
   std::cout << std::hex << std::setfill('0');
@@ -402,6 +430,11 @@ int main(int argc, char** argv) {
             << std::hex << ")\n";
   std::cout << "ref_axpby_y.bin  : 0x" << std::setw(16)
             << fnv1a_64(axpby_y_ref.data(), axpby_y_ref.size() * sizeof(double)) << "\n";
+  std::cout << "ref_nrm2.bin     : 0x" << std::setw(16)
+            << fnv1a_64(&nrm2_ref, sizeof(double)) << " (value=" << std::dec << std::setprecision(17) << nrm2_ref
+            << std::hex << ")\n";
+  std::cout << "ref_iamax.bin    : 0x" << std::setw(16)
+            << fnv1a_64(&iamax_ref, sizeof(uint64_t)) << " (index=" << std::dec << iamax_ref << std::hex << ")\n";
   std::cout << std::dec;
 
   // --- Pinned baseline timing (25 rounds after 5 warmup rounds) ---

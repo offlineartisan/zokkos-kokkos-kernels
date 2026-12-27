@@ -28,8 +28,8 @@ if [ -f "$KRO/oracle/gen_oracle.cpp" ] && [ -f "$KRO/oracle/SHA256SUMS.txt" ]; t
     "$KRO/build/gen_oracle" "$KRO/oracle"
   fi
 fi
-bazel test --override_module=rattle="$RATTLE_DSP/rattle" --override_module=rattle_dsp_proofs="$RATTLE_DSP/proofs" --disk_cache="$CACHE" --nocache_test_results //kk_kernels:all
-bazel build --override_module=rattle="$RATTLE_DSP/rattle" --override_module=rattle_dsp_proofs="$RATTLE_DSP/proofs" --disk_cache="$CACHE" //:kk_bridge //:libkokkos_kernels_rattle.so
+bazel test --jobs=4 --override_module=rattle="$RATTLE_DSP/rattle" --override_module=rattle_dsp_proofs="$RATTLE_DSP/proofs" --disk_cache="$CACHE" --nocache_test_results //kk_kernels:all @rattle_dsp_proofs//dsp_core:dsp_core_test
+bazel build --jobs=4 --override_module=rattle="$RATTLE_DSP/rattle" --override_module=rattle_dsp_proofs="$RATTLE_DSP/proofs" --disk_cache="$CACHE" //:kk_bridge //:libkokkos_kernels_rattle.so
 mkdir -p "$KRO/build"
 cp -f "$KRO/bazel-bin/libkokkos_kernels_rattle.so" "$KRO/build/libkokkos_kernels_rattle.so"
 
@@ -73,12 +73,12 @@ for name in sorted(k for k in funcs if k.startswith("kk_rattle_") or k.startswit
         print(f"ERROR: Found {ud2} ud2 instructions in {name}!", file=sys.stderr)
         sys.exit(1)
     checked += 1
-if checked < 16:
-    print(f"ERROR: Expected >= 16 kk_rattle_*/kk_kernels::* symbols, saw {checked}", file=sys.stderr)
+if checked < 24:
+    print(f"ERROR: Expected >= 24 kk_rattle_*/kk_kernels::* symbols, saw {checked}", file=sys.stderr)
     sys.exit(1)
 print(f"0-ud2 audit PASSED across {checked} functions.")
 PY
-if [ "$SYM_CNT" -ne 8 ] || [ "$FMA_CNT" -lt 150 ] || [ "$YMM_CNT" -lt 400 ]; then
+if [ "$SYM_CNT" -ne 12 ] || [ "$FMA_CNT" -lt 150 ] || [ "$YMM_CNT" -lt 400 ]; then
   echo "ERROR: Unexpected SIMD/FMA/symbol count (syms=$SYM_CNT, fma=$FMA_CNT, ymm=$YMM_CNT)" >&2
   exit 1
 fi
@@ -86,7 +86,7 @@ echo "libkokkos_kernels_rattle.so SIMD audit PASSED (syms=$SYM_CNT, fma=$FMA_CNT
 
 echo "=== [4/5] Frozen oracle SHA-256 integrity check ==="
 (cd "$KRO/oracle" && sha256sum -c SHA256SUMS.txt >/dev/null)
-echo "Oracle SHA256SUMS (17 files) PASSED."
+echo "Oracle SHA256SUMS (19 files) PASSED."
 
 echo "=== [5/5] Direct C++ <-> libkokkos_kernels_rattle.so FFI parity & pinned CPU-0 benchmark ==="
 g++ -O3 -std=c++20 -march=znver4 -fno-fast-math -ffp-contract=off -Wall -Wextra -Werror \

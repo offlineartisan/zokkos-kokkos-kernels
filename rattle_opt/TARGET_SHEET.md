@@ -3,7 +3,7 @@
 ## 1. Repository & Upstream Policy
 
 - **Upstream URL:** `https://github.com/kokkos/kokkos-kernels.git`
-- **Local Branch / Base Commit:** `rattle-opt` at `69e6aa36c2da633d9bd6e2b8ba4a1ffb0e449693` (`origin/develop`, Kokkos Kernels `5.3.99`, requires Kokkos `>= 5.2.2`)
+- **Local Branch / Base Commit:** `feature/rattle-opt` based on `69e6aa36c2da633d9bd6e2b8ba4a1ffb0e449693` (`origin/develop`, Kokkos Kernels `5.3.99`, requires Kokkos `>= 5.2.2`)
 - **PR Base Branch:** `develop` (default branch)
 - **Root License:** `Apache-2.0 WITH LLVM-exception` (permissive; NOT copyleft). Verified in `LICENSE` (and `Copyright.txt`, noting Sandia NTESS / DE-NA0003525 notice).
 - **Per-File SPDX Headers (all audited target files & included headers):**
@@ -20,6 +20,8 @@
   - `batched/dense/impl/KokkosBatched_InnerGemmFixC_Serial_Impl.hpp` — `Apache-2.0 WITH LLVM-exception`
   - `blas/impl/KokkosBlas1_dot_impl.hpp` — `Apache-2.0 WITH LLVM-exception`
   - `blas/impl/KokkosBlas1_axpby_impl.hpp` — `Apache-2.0 WITH LLVM-exception`
+  - `blas/impl/KokkosBlas1_nrm2_impl.hpp` — `Apache-2.0 WITH LLVM-exception`
+  - `blas/impl/KokkosBlas1_iamax_impl.hpp` — `Apache-2.0 WITH LLVM-exception`
   - `blas/impl/KokkosBlas1_serial_scal_impl.hpp` — `Apache-2.0 WITH LLVM-exception`
   - `blas/impl/KokkosBlas1_set_impl.hpp` — `Apache-2.0 WITH LLVM-exception`
   - `blas/impl/KokkosBlas_util.hpp` — `Apache-2.0 WITH LLVM-exception`
@@ -75,6 +77,8 @@ Default benchmark configuration for Step 1: host-only `Kokkos::Serial` equivalen
 | `batched/dense/impl/KokkosBatched_Gemm_Serial_Internal.hpp` (`Algo::Gemm::Blocked`, lines 67–131) + `InnerGemmFixC<4,4>` (`KokkosBatched_InnerGemmFixC_Serial_Impl.hpp`, lines 575–638) | **YES** — Host uses `mb = nb = 4` (`blas/impl/KokkosBlas_util.hpp:109-115`), tiling `8x8` into four `4x4` `InnerGemmFixC` calls | `Algo::Gemm::Unblocked` or `Algo::Gemm::CompactMKL` (requires MKL batched+compact) |
 | `blas/impl/KokkosBlas1_dot_impl.hpp` (`DotFunctor`, lines 22–76) + `updateDot` (`common/src/KokkosKernels_InnerProductSpaceTraits.hpp:230`) | **YES** — `accum_type = double`, sequential `sum += x[i] * y[i]` on `Kokkos::Serial` | TPL `BLAS`/`MKL`/`CBLAS` `ddot` (`dot_tpl_spec_avail`) |
 | `blas/impl/KokkosBlas1_axpby_impl.hpp` (`Axpby_Functor<...,2,2>`, lines 140–146) | **YES** — `y[i] = alpha * x[i] + beta * y[i]` (with explicit `beta == 0` guard) | TPL `BLAS`/`MKL` (when specialized) |
+| `blas/impl/KokkosBlas1_nrm2_impl.hpp` (`V_Nrm2_Functor`, lines 44–50) | **YES** — `sum += |x[i]|^2`, then `sqrt(sum)` on `Kokkos::Serial` | TPL `BLAS`/`MKL`/`CBLAS` `dnrm2` |
+| `blas/impl/KokkosBlas1_iamax_impl.hpp` (`V_Iamax_Functor`, lines 39–50) | **YES** — reloads `m_x(lmaxloc - 1)` and recomputes `IPT::norm` on every iteration on `Kokkos::Serial` | TPL `BLAS`/`MKL`/`CBLAS` `idamax` |
 
 ## 5. Numerical & Cross-Backend API Contract
 
@@ -86,9 +90,11 @@ All three tracks operate on IEEE-754 `f64` (`double`) with deterministic inputs 
 - **Track 2 — Batched GEMM (`f64`):** `nbatch = 1024`, `M = 8, N = 8, K = 8`, row-major contiguous batch (`as0 = 8, as1 = 1`), `C = alpha * A * B + beta * C` with `alpha = 1.3754321098765432`, `beta = -0.4218751234567891`.
   - **Upstream reference (compatibility, Regime B at `-ffp-contract=off`):** Exact `SerialGemm<NT, NT, Algo::Gemm::Blocked>` (`mb = nb = 4`): first `C *= beta` (`SerialScaleInternal`), then four `InnerGemmFixC<4,4>` tiles with `c_rc += a_rp * b_pc` (`p = 0..7`), then `C_rc += alpha * c_rc`. **0 ULP** required for exact blocked scalar/Rattle model at `-ffp-contract=off`.
   - **Regime C (FMA / register-blocked SIMD `8x8` microkernel):** Document `max_abs` and `max_ulp` vs frozen `ref_gemm_c.bin` and high-precision (`long double` / exact) reference; note `Algo::Gemm::Unblocked` differs in rounding because it pre-multiplies `alpha * A` before accumulating into `beta * C`.
-- **Track 3 — BLAS1 `dot` + `axpby` (`f64`):** `N = 65536`, `alpha = 1.6180339887498949`, `beta = -0.3819660112501051`.
-  - `dot`: **Regime B (`0 ULP` at `-ffp-contract=off`)** for strict sequential `sum += x[i] * y[i]` matching `DotFunctor` on `Kokkos::Serial`; **Regime C** for multi-accumulator AVX2/AVX-512 SIMD/FMA tree reduction (report `max_abs` / `max_ulp` vs frozen `ref_dot.bin`).
+- **Track 3 — BLAS1 `dot`, `axpby`, `nrm2`, `iamax` (`f64`):** `N = 65536`, `alpha = 1.6180339887498949`, `beta = -0.3819660112501051`.
+  - `dot`: **Regime B (`0 ULP` at `-ffp-contract=off`)** for strict sequential `sum += x[i] * y[i]` matching `DotFunctor` on `Kokkos::Serial`; **Regime C** for multi-accumulator AVX2/AVX-512 SIMD/FMA tree reduction (report `max_abs` / `max_ulp` vs frozen `ref_dot.bin` and 80-bit `long double`).
   - `axpby`: **Regime B (`0 ULP` at `-ffp-contract=off`)** matching `y[i] = alpha * x[i] + beta * y[i]` (with `beta == 0` guard matching `Axpby_Functor<...,2,2>`). With explicit FMA (`fma(alpha, x[i], beta * y[i])`), **Regime C** (`≤ 1 ULP` vs separated mul+add).
+  - `nrm2`: **Regime B (`0 ULP` at `-ffp-contract=off`)** for strict sequential `sqrt(sum_i x[i]^2)`; **Regime C** for 4× `f64x4` SIMD FMA reduction + `sqrt64_total` (report vs frozen `ref_nrm2.bin` and 80-bit `long double`).
+  - `iamax`: **Regime A / Bit-Exact (`0` diff on ALL IEEE-754 inputs including ties, `±0.0`, `±inf`, NaNs)** — 1-based BLAS `idamax` index (`0` when `N == 0`, smallest index on ties). Single-pass 16-wide AVX2 mask-OR block-skipping is formally proved identical to scalar `kk_iamax_scan`.
 
 Edge cases to preserve in backports: `numRows <= 0` quick return for SpMV; `m == 0 || n == 0 || ((alpha == 0 || k == 0) && beta == 1)` and `beta == 0` NaN-safe overwrite in Batched GEMM; `beta == 0` NaN-safe overwrite in `axpby`.
 

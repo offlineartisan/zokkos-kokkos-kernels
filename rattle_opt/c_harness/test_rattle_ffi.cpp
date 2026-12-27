@@ -198,6 +198,25 @@ void shipped_axpby_f64(int n, double alpha, const double* __restrict__ x, double
   }
 }
 
+double shipped_nrm2_f64(int n, const double* __restrict__ x) {
+  double sum = 0.0;
+  for (int i = 0; i < n; ++i) {
+    const double v = std::abs(x[i]);
+    sum += v * v;
+  }
+  return std::sqrt(sum);
+}
+
+size_t shipped_iamax_f64(size_t n, const double* __restrict__ x) {
+  if (n == 0) return 0;
+  size_t lmaxloc = 1;
+  for (size_t i = 0; i < n; ++i) {
+    const double val = std::abs(x[i]);
+    if (val > std::abs(x[lmaxloc - 1])) lmaxloc = i + 1;
+  }
+  return lmaxloc;
+}
+
 template <typename PrepFn, typename RunFn>
 double bench_median_ns(PrepFn&& prep, RunFn&& run, int warmup, int rounds) {
   for (int i = 0; i < warmup; ++i) {
@@ -252,6 +271,8 @@ int main(int argc, char** argv) {
   auto blas_y0 = load_bin<double>(oracle_dir + "/in_blas_y0.bin");
   auto ref_dot_v = load_bin<double>(oracle_dir + "/ref_dot.bin");
   auto ref_axpby_y = load_bin<double>(oracle_dir + "/ref_axpby_y.bin");
+  auto ref_nrm2_v = load_bin<double>(oracle_dir + "/ref_nrm2.bin");
+  auto ref_iamax_v = load_bin<uint64_t>(oracle_dir + "/ref_iamax.bin");
 
   std::vector<uint32_t> spmv_row_u32(spmv_row_i32.size());
   for (size_t i = 0; i < spmv_row_i32.size(); ++i) {
@@ -368,6 +389,70 @@ int main(int argc, char** argv) {
   std::printf("PARITY %-28s : %s\n", "axpby_opt beta=0 NaN-safe", nan_ok ? "PASS" : "FAIL");
   if (!nan_ok) ++fails;
 
+  // --- 5. BLAS1 nrm2 parity ---
+  const double nrm2_ship = shipped_nrm2_f64(static_cast<int>(blas_n), blas_x.data());
+  const double nrm2_base = kk_rattle_blas_nrm2_f64_base(blas_x.data(), blas_n);
+  const double nrm2_opt = kk_rattle_blas_nrm2_f64_opt(blas_x.data(), blas_n);
+  check_stats("blas_nrm2_f64 shipped", compare_f64_vec({nrm2_ship}, ref_nrm2_v), true, 0.0);
+  check_stats("blas_nrm2_f64 rattle-base", compare_f64_vec({nrm2_base}, ref_nrm2_v), true, 0.0);
+  long double nrm2_sq_ld = 0.0L;
+  for (size_t i = 0; i < blas_n; ++i) {
+    const long double xi = static_cast<long double>(blas_x[i]);
+    nrm2_sq_ld += xi * xi;
+  }
+  const double nrm2_ld = static_cast<double>(std::sqrt(nrm2_sq_ld));
+  const double nrm2_abs = std::abs(nrm2_opt - ref_nrm2_v[0]);
+  const double nrm2_rel = nrm2_abs / std::max(1.0, std::abs(ref_nrm2_v[0]));
+  const double nrm2_opt_err_ld = std::abs(nrm2_opt - nrm2_ld);
+  const double nrm2_ref_err_ld = std::abs(ref_nrm2_v[0] - nrm2_ld);
+  const bool nrm2_opt_ok = (nrm2_rel <= 1e-13) && (nrm2_abs <= 1e-12);
+  std::printf("PARITY %-28s : %-4s (max_abs=%.3e, rel=%.3e, max_ulp=%llu, err_vs_ld=%.3e vs seq_err=%.3e)\n",
+              "blas_nrm2_f64 rattle-opt", nrm2_opt_ok ? "PASS" : "FAIL", nrm2_abs, nrm2_rel,
+              static_cast<unsigned long long>(ulp_diff_f64(nrm2_opt, ref_nrm2_v[0])),
+              nrm2_opt_err_ld, nrm2_ref_err_ld);
+  if (!nrm2_opt_ok) ++fails;
+
+  // --- 6. BLAS1 iamax parity (exact bit-for-bit on oracle + edge cases) ---
+  const size_t iamax_ship = shipped_iamax_f64(blas_n, blas_x.data());
+  const size_t iamax_base = kk_rattle_blas_iamax_f64_base(blas_x.data(), blas_n);
+  const size_t iamax_opt = kk_rattle_blas_iamax_f64_opt(blas_x.data(), blas_n);
+  const bool iamax_oracle_ok =
+      (iamax_ship == ref_iamax_v[0]) && (iamax_base == ref_iamax_v[0]) && (iamax_opt == ref_iamax_v[0]);
+  std::printf("PARITY %-28s : %-4s (ship=%zu, base=%zu, opt=%zu, ref=%llu)\n",
+              "blas_iamax_f64 oracle", iamax_oracle_ok ? "PASS" : "FAIL", iamax_ship, iamax_base,
+              iamax_opt, static_cast<unsigned long long>(ref_iamax_v[0]));
+  if (!iamax_oracle_ok) ++fails;
+
+  bool iamax_edge_ok = true;
+  {
+    const double dummy = 0.0;
+    if (kk_rattle_blas_iamax_f64_base(&dummy, 0) != 0 || kk_rattle_blas_iamax_f64_opt(&dummy, 0) != 0)
+      iamax_edge_ok = false;
+    // Ties, negative max, NaNs, infinities, block-boundary positions (0, 1, 15, 16, 17, 32, 33, 36)
+    const double qnan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    std::vector<std::vector<double>> cases = {
+        {-5.0},
+        {3.0, -3.0, 3.0},
+        {qnan, 1.0, 2.0, -10.0, 5.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 100.0},
+        {1.0, qnan, -2.0, 2.0, qnan, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -inf, inf, 5.0},
+    };
+    for (size_t pos : {size_t{0}, size_t{1}, size_t{15}, size_t{16}, size_t{17}, size_t{32}, size_t{33}, size_t{36}}) {
+      std::vector<double> v(37, 1.0);
+      v[pos] = -9.5;
+      if (pos + 2 < 37) v[pos + 2] = 9.5;  // tie must return pos + 1
+      cases.push_back(v);
+    }
+    for (const auto& c : cases) {
+      const size_t r_s = shipped_iamax_f64(c.size(), c.data());
+      const size_t r_b = kk_rattle_blas_iamax_f64_base(c.data(), c.size());
+      const size_t r_o = kk_rattle_blas_iamax_f64_opt(c.data(), c.size());
+      if (r_b != r_s || r_o != r_s) iamax_edge_ok = false;
+    }
+  }
+  std::printf("PARITY %-28s : %s\n", "blas_iamax_f64 edge cases", iamax_edge_ok ? "PASS" : "FAIL");
+  if (!iamax_edge_ok) ++fails;
+
   if (fails != 0) {
     std::fprintf(stderr, "FAILED %d parity checks!\n", fails);
     return 1;
@@ -473,6 +558,34 @@ int main(int argc, char** argv) {
       },
       warmup, rounds);
 
+  const double t_nrm2_ship = bench_median_ns(
+      [&]() { do_not_optimize(blas_x.data()); },
+      [&]() { double v = shipped_nrm2_f64(static_cast<int>(blas_n), blas_x.data()); sink = v; do_not_optimize(v); },
+      warmup, rounds);
+  const double t_nrm2_base = bench_median_ns(
+      [&]() { do_not_optimize(blas_x.data()); },
+      [&]() { double v = kk_rattle_blas_nrm2_f64_base(blas_x.data(), blas_n); sink = v; do_not_optimize(v); },
+      warmup, rounds);
+  const double t_nrm2_opt = bench_median_ns(
+      [&]() { do_not_optimize(blas_x.data()); },
+      [&]() { double v = kk_rattle_blas_nrm2_f64_opt(blas_x.data(), blas_n); sink = v; do_not_optimize(v); },
+      warmup, rounds);
+
+  volatile size_t isink = 0;
+  const double t_iamax_ship = bench_median_ns(
+      [&]() { do_not_optimize(blas_x.data()); },
+      [&]() { size_t v = shipped_iamax_f64(blas_n, blas_x.data()); isink = v; do_not_optimize(v); },
+      warmup, rounds);
+  const double t_iamax_base = bench_median_ns(
+      [&]() { do_not_optimize(blas_x.data()); },
+      [&]() { size_t v = kk_rattle_blas_iamax_f64_base(blas_x.data(), blas_n); isink = v; do_not_optimize(v); },
+      warmup, rounds);
+  const double t_iamax_opt = bench_median_ns(
+      [&]() { do_not_optimize(blas_x.data()); },
+      [&]() { size_t v = kk_rattle_blas_iamax_f64_opt(blas_x.data(), blas_n); isink = v; do_not_optimize(v); },
+      warmup, rounds);
+  (void)isink;
+
   const double gemm_flops = static_cast<double>(nbatch) * 2.0 * 8.0 * 8.0 * 8.0;
   std::printf("%-20s | %12s | %12s | %12s | %9s | %9s\n",
               "Kernel", "Shipped", "Rattle-Base", "Rattle-Opt", "Opt/Ship", "Opt/Base");
@@ -503,11 +616,25 @@ int main(int argc, char** argv) {
               t_axpby_base / static_cast<double>(blas_n),
               t_axpby_opt / static_cast<double>(blas_n),
               t_axpby_ship / t_axpby_opt, t_axpby_base / t_axpby_opt);
+  std::printf("%-20s | %7.3f ns/el| %7.3f ns/el| %7.3f ns/el| %8.2fx | %8.2fx\n",
+              "blas_nrm2_f64",
+              t_nrm2_ship / static_cast<double>(blas_n),
+              t_nrm2_base / static_cast<double>(blas_n),
+              t_nrm2_opt / static_cast<double>(blas_n),
+              t_nrm2_ship / t_nrm2_opt, t_nrm2_base / t_nrm2_opt);
+  std::printf("%-20s | %7.3f ns/el| %7.3f ns/el| %7.3f ns/el| %8.2fx | %8.2fx\n",
+              "blas_iamax_f64",
+              t_iamax_ship / static_cast<double>(blas_n),
+              t_iamax_base / static_cast<double>(blas_n),
+              t_iamax_opt / static_cast<double>(blas_n),
+              t_iamax_ship / t_iamax_opt, t_iamax_base / t_iamax_opt);
   std::printf("\nTotal median times (ns):\n");
   std::printf("  spmv_csr_f64     : ship=%.1f  base=%.1f  opt=%.1f\n", t_spmv_ship, t_spmv_base, t_spmv_opt);
   std::printf("  batched_gemm_8x8 : ship=%.1f  base=%.1f  opt=%.1f\n", t_gemm_ship, t_gemm_base, t_gemm_opt);
   std::printf("  blas_dot_f64     : ship=%.1f  base=%.1f  opt=%.1f\n", t_dot_ship, t_dot_base, t_dot_opt);
   std::printf("  blas_axpby_f64   : ship=%.1f  base=%.1f  opt=%.1f\n", t_axpby_ship, t_axpby_base, t_axpby_opt);
+  std::printf("  blas_nrm2_f64    : ship=%.1f  base=%.1f  opt=%.1f\n", t_nrm2_ship, t_nrm2_base, t_nrm2_opt);
+  std::printf("  blas_iamax_f64   : ship=%.1f  base=%.1f  opt=%.1f\n", t_iamax_ship, t_iamax_base, t_iamax_opt);
   std::printf("ALL DIRECT KOKKOS-KERNELS RATTLE FFI PARITY CHECKS PASSED.\n");
   return 0;
 }

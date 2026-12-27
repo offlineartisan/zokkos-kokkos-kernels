@@ -6,6 +6,8 @@
 //! 2. `kk_rattle_batched_gemm_8x8_f64_{base,opt}`
 //! 3. `kk_rattle_blas_dot_f64_{base,opt}`
 //! 4. `kk_rattle_blas_axpby_f64_{base,opt}`
+//! 5. `kk_rattle_blas_nrm2_f64_{base,opt}`
+//! 6. `kk_rattle_blas_iamax_f64_{base,opt}`
 
 ghost { from Rattle.kk_kernels.specs use valid_csr };
 
@@ -121,4 +123,32 @@ pub extern "C" fn kk_rattle_blas_axpby_f64_opt(alpha: f64, x: &[f64], beta: f64,
     ensures { length y.new ≡ length y.old }
 {
     kk_kernels::blas_axpby_f64_opt(alpha, x, beta, y);
+}
+
+// ============================================================================
+// 5. BLAS1 f64 nrm2
+// ============================================================================
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kk_rattle_blas_nrm2_f64_base(x: &[f64]) -> f64 {
+    kk_kernels::blas_nrm2_f64_base(x)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kk_rattle_blas_nrm2_f64_opt(x: &[f64]) -> f64 {
+    kk_kernels::blas_nrm2_f64_opt(x)
+}
+
+// ============================================================================
+// 6. BLAS1 f64 iamax (1-based BLAS idamax; returns 0 on empty)
+// ============================================================================
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kk_rattle_blas_iamax_f64_base(x: &[f64]) -> usize {
+    kk_kernels::blas_iamax_f64_base(x)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kk_rattle_blas_iamax_f64_opt(x: &[f64]) -> usize {
+    kk_kernels::blas_iamax_f64_opt(x)
 }
