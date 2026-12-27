@@ -3,6 +3,11 @@
 #ifndef KOKKOSBLAS1_IAMAX_IMPL_HPP_
 #define KOKKOSBLAS1_IAMAX_IMPL_HPP_
 
+#include <bit>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <type_traits>
 #include <KokkosKernels_config.h>
 #include <Kokkos_Core.hpp>
 #include <KokkosBlas1_iamax_spec.hpp>
@@ -72,6 +77,70 @@ void V_Iamax_Invoke(const execution_space& space, const RV& r, const XV& X) {
     Kokkos::deep_copy(space, r, 0);
     return;
   }
+
+#if defined(KOKKOS_ENABLE_SERIAL)
+  if constexpr (std::is_same_v<execution_space, Kokkos::Serial> &&
+                Kokkos::SpaceAccessibility<Kokkos::Serial, typename XV::memory_space>::accessible &&
+                Kokkos::SpaceAccessibility<Kokkos::Serial, typename RV::memory_space>::accessible) {
+    (void)space;
+    using xvalue_type = typename XV::non_const_value_type;
+    using IPT         = KokkosKernels::Details::InnerProductSpaceTraits<xvalue_type>;
+    SizeType max_idx  = 0;
+    if constexpr (std::is_floating_point_v<xvalue_type> && std::numeric_limits<xvalue_type>::is_iec559 &&
+                  (sizeof(xvalue_type) == 4 || sizeof(xvalue_type) == 8)) {
+      if (X.stride(0) == 1) {
+        using UInt                          = std::conditional_t<sizeof(xvalue_type) == 8, uint64_t, uint32_t>;
+        constexpr UInt kAbsMask             = (~UInt{0}) >> 1;
+        const xvalue_type* x_ptr            = X.data();
+        mag_type maxval                     = std::abs(x_ptr[0]);
+        if (std::isnan(maxval)) {
+          r() = static_cast<typename RV::value_type>(1);
+          return;
+        }
+        UInt max_bits             = std::bit_cast<UInt>(maxval) & kAbsMask;
+        constexpr SizeType kBlock = 64;
+        const SizeType limit      = (numRows > kBlock) ? (1 + ((numRows - 1) / kBlock) * kBlock) : 1;
+        SizeType i                = 1;
+        for (; i < limit; i += kBlock) {
+          UInt bmax = max_bits;
+          for (SizeType d = 0; d < kBlock; ++d) {
+            const UInt bits = std::bit_cast<UInt>(x_ptr[i + d]) & kAbsMask;
+            bmax            = (bits > bmax) ? bits : bmax;
+          }
+          if (bmax > max_bits) {
+            for (SizeType d = 0; d < kBlock; ++d) {
+              const mag_type val = std::abs(x_ptr[i + d]);
+              if (val > maxval) {
+                maxval   = val;
+                max_idx  = i + d;
+                max_bits = std::bit_cast<UInt>(maxval) & kAbsMask;
+              }
+            }
+          }
+        }
+        for (; i < numRows; ++i) {
+          const mag_type val = std::abs(x_ptr[i]);
+          if (val > maxval) {
+            maxval  = val;
+            max_idx = i;
+          }
+        }
+        r() = static_cast<typename RV::value_type>(max_idx + 1);
+        return;
+      }
+    }
+    mag_type maxval = IPT::norm(X(0));
+    for (SizeType i = 1; i < numRows; ++i) {
+      const mag_type val = IPT::norm(X(i));
+      if (val > maxval) {
+        maxval  = val;
+        max_idx = i;
+      }
+    }
+    r() = static_cast<typename RV::value_type>(max_idx + 1);
+    return;
+  }
+#endif
 
   Kokkos::RangePolicy<execution_space, SizeType> policy(space, 1, numRows + 1);
 

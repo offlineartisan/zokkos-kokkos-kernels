@@ -3,6 +3,7 @@
 #ifndef KOKKOSBLAS1_NRM2_IMPL_HPP_
 #define KOKKOSBLAS1_NRM2_IMPL_HPP_
 
+#include <type_traits>
 #include <KokkosKernels_config.h>
 #include <Kokkos_Core.hpp>
 #include <KokkosBlas1_nrm2_spec.hpp>
@@ -113,6 +114,45 @@ struct Nrm2_MV_Functor {
 template <class execution_space, class RV, class XV, class SizeType>
 void V_Nrm2_Invoke(const execution_space& space, const RV& r, const XV& X, const bool& take_sqrt) {
   const SizeType numRows = static_cast<SizeType>(X.extent(0));
+#if defined(KOKKOS_ENABLE_SERIAL)
+  if constexpr (std::is_same_v<execution_space, Kokkos::Serial> &&
+                Kokkos::SpaceAccessibility<Kokkos::Serial, typename XV::memory_space>::accessible &&
+                Kokkos::SpaceAccessibility<Kokkos::Serial, typename RV::memory_space>::accessible) {
+    using xvalue_type = typename XV::non_const_value_type;
+    using IPT         = KokkosKernels::Details::InnerProductSpaceTraits<xvalue_type>;
+    using mag_type    = typename IPT::mag_type;
+    if constexpr (std::is_floating_point_v<xvalue_type> && std::is_floating_point_v<mag_type>) {
+      if (X.stride(0) == 1) {
+        (void)space;
+        const xvalue_type* xp     = X.data();
+        constexpr SizeType kWidth = 16;
+        mag_type acc[kWidth]      = {};
+        const SizeType limit      = (numRows / kWidth) * kWidth;
+        SizeType i                = 0;
+        for (; i < limit; i += kWidth) {
+          for (SizeType j = 0; j < kWidth; ++j) {
+            const mag_type v = static_cast<mag_type>(xp[i + j]);
+            acc[j] += v * v;
+          }
+        }
+        const mag_type s01 = (acc[0] + acc[1]) + (acc[2] + acc[3]);
+        const mag_type s23 = (acc[4] + acc[5]) + (acc[6] + acc[7]);
+        const mag_type s45 = (acc[8] + acc[9]) + (acc[10] + acc[11]);
+        const mag_type s67 = (acc[12] + acc[13]) + (acc[14] + acc[15]);
+        mag_type sum       = (s01 + s23) + (s45 + s67);
+        for (; i < numRows; ++i) {
+          const mag_type v = static_cast<mag_type>(xp[i]);
+          sum += v * v;
+        }
+        if (take_sqrt) {
+          sum = KokkosKernels::ArithTraits<typename RV::non_const_value_type>::sqrt(sum);
+        }
+        r() = static_cast<typename RV::value_type>(sum);
+        return;
+      }
+    }
+  }
+#endif
   Kokkos::RangePolicy<execution_space, SizeType> policy(space, 0, numRows);
 
   using functor_type = V_Nrm2_Functor<RV, XV, SizeType>;

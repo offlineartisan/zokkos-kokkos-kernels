@@ -3,6 +3,7 @@
 #ifndef KOKKOSBLAS1_IMPL_DOT_IMPL_HPP_
 #define KOKKOSBLAS1_IMPL_DOT_IMPL_HPP_
 
+#include <type_traits>
 #include <KokkosKernels_config.h>
 #include <Kokkos_Core.hpp>
 #include <KokkosKernels_InnerProductSpaceTraits.hpp>
@@ -35,6 +36,50 @@ struct DotFunctor {
   YVector m_y;
 
   void run(const char* label, const Exec& exec) const {
+#if defined(KOKKOS_ENABLE_SERIAL)
+    if constexpr (std::is_same_v<Exec, Kokkos::Serial> &&
+                  Kokkos::SpaceAccessibility<Kokkos::Serial, typename XVector::memory_space>::accessible &&
+                  Kokkos::SpaceAccessibility<Kokkos::Serial, typename YVector::memory_space>::accessible) {
+      using xvalue_type = typename XVector::non_const_value_type;
+      using yvalue_type = typename YVector::non_const_value_type;
+      if constexpr (std::is_floating_point_v<xvalue_type> && std::is_floating_point_v<yvalue_type> &&
+                    std::is_floating_point_v<accum_type>) {
+        if (m_x.stride(0) == 1 && m_y.stride(0) == 1) {
+          (void)label;
+          const size_type n          = static_cast<size_type>(m_x.extent(0));
+          const xvalue_type* xp      = m_x.data();
+          const yvalue_type* yp      = m_y.data();
+          constexpr size_type kWidth = 16;
+          accum_type acc[kWidth]     = {};
+          const size_type limit      = (n / kWidth) * kWidth;
+          size_type i                = 0;
+          for (; i < limit; i += kWidth) {
+            for (size_type j = 0; j < kWidth; ++j) {
+              acc[j] += static_cast<accum_type>(xp[i + j]) * static_cast<accum_type>(yp[i + j]);
+            }
+          }
+          const accum_type s01 = (acc[0] + acc[1]) + (acc[2] + acc[3]);
+          const accum_type s23 = (acc[4] + acc[5]) + (acc[6] + acc[7]);
+          const accum_type s45 = (acc[8] + acc[9]) + (acc[10] + acc[11]);
+          const accum_type s67 = (acc[12] + acc[13]) + (acc[14] + acc[15]);
+          accum_type sum       = (s01 + s23) + (s45 + s67);
+          for (; i < n; ++i) {
+            sum += static_cast<accum_type>(xp[i]) * static_cast<accum_type>(yp[i]);
+          }
+          const avalue_type result = KokkosKernels::Details::CastPossiblyComplex<avalue_type, accum_type>::cast(sum);
+          if constexpr (Kokkos::SpaceAccessibility<Exec, typename AV::memory_space>::accessible ||
+                        Kokkos::SpaceAccessibility<Kokkos::DefaultHostExecutionSpace,
+                                                   typename AV::memory_space>::accessible) {
+            (void)exec;
+            m_result() = result;
+          } else {
+            Kokkos::deep_copy(exec, m_result, result);
+          }
+          return;
+        }
+      }
+    }
+#endif
     Kokkos::RangePolicy<Exec, size_type> policy(exec, 0, m_x.extent(0));
     // Perform the parallel_reduce in higher-precision accumulator type,
     // using a temporary scalar.
